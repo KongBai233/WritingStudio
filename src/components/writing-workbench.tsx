@@ -528,16 +528,17 @@ export function WritingWorkbench() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f7f4] text-[#20231f]">
-      <header className="border-b border-[#d8d6cc] bg-[#fbfaf7]">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+    <main className="app-shell">
+      <header className="command-header">
+        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#6b705f]">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200/70">
               Local Novel Studio
             </p>
-            <h1 className="text-2xl font-semibold text-[#1d241f]">网文写作工作台</h1>
+            <h1 className="mt-1 text-3xl font-semibold text-[#e8f5f1]">网文写作工作台</h1>
+            <div className="signal-strip mt-4 h-2 rounded-full" aria-hidden="true" />
           </div>
-          <div className="grid gap-2 text-sm text-[#4b5148] sm:grid-cols-3">
+          <div className="grid gap-2 text-sm sm:grid-cols-3">
             <StatusPill icon={<ShieldCheck size={16} />} label="本地文件仓库" />
             <StatusPill icon={<NotebookTabs size={16} />} label={vaultPath} />
             <StatusPill icon={<CheckCircle2 size={16} />} label="人审关卡默认开启" />
@@ -545,12 +546,12 @@ export function WritingWorkbench() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-7xl gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[280px_minmax(0,1fr)]">
+      <div className="mx-auto grid max-w-7xl gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <aside className="space-y-4">
-          <section className="rounded-lg border border-[#d8d6cc] bg-white p-4">
+          <section className="tool-panel p-4">
             <div className="mb-3 flex items-center gap-2">
-              <BookOpen size={18} />
-              <h2 className="text-sm font-semibold">作品</h2>
+              <BookOpen className="text-cyan-200" size={18} />
+              <h2 className="tool-panel-title text-sm font-semibold">作品</h2>
             </div>
             <form className="space-y-2" onSubmit={createNovel}>
               <input
@@ -591,8 +592,8 @@ export function WritingWorkbench() {
                   key={novel.slug}
                   className={`w-full rounded-md border px-3 py-2 text-left text-sm ${
                     activeSlug === novel.slug
-                      ? "border-[#315c45] bg-[#edf4ee]"
-                      : "border-[#e4e1d8] bg-[#fbfaf7]"
+                      ? "border-cyan-200/60 bg-cyan-200/12 text-cyan-50 shadow-[0_0_22px_rgba(125,252,226,0.12)]"
+                      : "border-cyan-200/15 bg-[#061217]/70 text-[#dcefeb]"
                   }`}
                   onClick={() => {
                     setActiveNovel(novel);
@@ -605,7 +606,7 @@ export function WritingWorkbench() {
                   }}
                 >
                   <span className="block font-medium">{novel.title}</span>
-                  <span className="text-xs text-[#697064]">{novel.genre} · {novel.status}</span>
+                  <span className="muted-text text-xs">{novel.genre} · {novel.status}</span>
                 </button>
               ))}
             </div>
@@ -619,14 +620,14 @@ export function WritingWorkbench() {
                 <div className="grid gap-2 sm:grid-cols-2">
                   <button
                     type="button"
-                    className={`secondary-button ${referenceKind === "LOCAL_FILE" ? "border-[#315c45] bg-[#edf4ee]" : ""}`}
+                    className={`secondary-button ${referenceKind === "LOCAL_FILE" ? "border-cyan-200/70 bg-cyan-200/14 text-cyan-50" : ""}`}
                     onClick={() => setReferenceKind("LOCAL_FILE")}
                   >
                     本地文件
                   </button>
                   <button
                     type="button"
-                    className={`secondary-button ${referenceKind === "LEGAL_URL" ? "border-[#315c45] bg-[#edf4ee]" : ""}`}
+                    className={`secondary-button ${referenceKind === "LEGAL_URL" ? "border-cyan-200/70 bg-cyan-200/14 text-cyan-50" : ""}`}
                     onClick={() => setReferenceKind("LEGAL_URL")}
                   >
                     合法 URL
@@ -661,12 +662,12 @@ export function WritingWorkbench() {
                     <button
                       key={`${candidate.title}-${candidate.url}`}
                       type="button"
-                      className="w-full rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2 text-left"
+                      className="data-card w-full rounded-md px-3 py-2 text-left transition hover:border-cyan-200/50"
                       onClick={() => selectReferenceCandidate(candidate)}
                     >
-                      <span className="block text-sm font-medium text-[#26332b]">{candidate.title}</span>
-                      <span className="mt-1 block break-all text-xs text-[#697064]">{candidate.url}</span>
-                      <span className="mt-1 block text-xs leading-5 text-[#555d53]">{candidate.sourcePolicy}</span>
+                      <span className="block text-sm font-medium text-[#e8f5f1]">{candidate.title}</span>
+                      <span className="muted-text mt-1 block break-all text-xs">{candidate.url}</span>
+                      <span className="soft-text mt-1 block text-xs leading-5">{candidate.sourcePolicy}</span>
                     </button>
                   ))}
                 </div>
@@ -674,7 +675,7 @@ export function WritingWorkbench() {
             </ToolPanel>
 
             <ToolPanel icon={<ShieldCheck size={18} />} title="技能库">
-              <div className="grid gap-2 text-sm text-[#4f584f] sm:grid-cols-3">
+              <div className="grid gap-2 text-sm sm:grid-cols-3">
                 <Metric label="版本" value={skillLibrary?.promptVersion || "writing-skills-v1"} />
                 <Metric label="规则源" value={String(skillLibrary?.entries.length ?? 0)} />
                 <Metric
@@ -780,7 +781,7 @@ export function WritingWorkbench() {
                 placeholder="先点击“规划”，确认或修改章节规格后再起草。"
                 aria-label="章节规格"
               />
-              <div className="mt-2 flex flex-col gap-2 rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2 text-xs leading-5 text-[#596156] sm:flex-row sm:items-center sm:justify-between">
+              <div className="data-card soft-text mt-2 flex flex-col gap-2 rounded-md px-3 py-2 text-xs leading-5 sm:flex-row sm:items-center sm:justify-between">
                 <span>{chapterPlanGate.message}</span>
                 {chapterPlanGate.status === "changed" && (
                   <div className="flex flex-wrap gap-2">
@@ -805,12 +806,12 @@ export function WritingWorkbench() {
           </div>
 
           <ToolPanel icon={<Settings2 size={18} />} title="模型 API">
-            <label className="mb-3 flex items-center gap-2 text-sm font-medium text-[#343a33]">
+            <label className="soft-text mb-3 flex items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
                 checked={useModel}
                 onChange={(event) => setUseModel(event.target.checked)}
-                className="h-4 w-4 accent-[#315c45]"
+                className="h-4 w-4 accent-cyan-200"
               />
               画像、起草、审稿、修订使用 OpenAI 兼容接口
             </label>
@@ -849,7 +850,7 @@ export function WritingWorkbench() {
                 aria-label="maxTokens"
               />
             </div>
-            <p className="mt-2 text-xs leading-5 text-[#697064]">
+            <p className="muted-text mt-2 text-xs leading-5">
               真实 API key 只放在本机 `.env.local`，这里填写环境变量名，避免把密钥写入页面状态或 Obsidian。
             </p>
             <button className="secondary-button mt-3 w-full" onClick={testProviderConnection} disabled={Boolean(busy)}>
@@ -857,12 +858,12 @@ export function WritingWorkbench() {
             </button>
           </ToolPanel>
 
-          <section className="rounded-lg border border-[#d8d6cc] bg-white">
-            <div className="border-b border-[#e5e1d6] px-4 py-3">
-              <h2 className="text-sm font-semibold">正文草稿</h2>
+          <section className="tool-panel">
+            <div className="border-b border-cyan-200/15 px-4 py-3">
+              <h2 className="tool-panel-title text-sm font-semibold">正文草稿</h2>
             </div>
             <textarea
-              className="min-h-[320px] w-full resize-y bg-[#fffdf8] p-4 font-mono text-sm leading-7 outline-none"
+              className="min-h-[360px] w-full resize-y bg-transparent p-4 font-mono text-sm leading-7 text-[#e8f5f1] outline-none placeholder:text-[#6f8983]"
               value={draft}
               onChange={(event) => {
                 setDraft(event.target.value);
@@ -886,8 +887,8 @@ export function WritingWorkbench() {
                   <div
                     className={`rounded-md border px-3 py-2 text-sm ${
                       reviewLearning.tone === "blocked"
-                        ? "border-[#e0b9ae] bg-[#fff5f1] text-[#7a352c]"
-                        : "border-[#c8d8c5] bg-[#edf4ee] text-[#315c45]"
+                        ? "border-[#ff8f7a]/40 bg-[#ff8f7a]/10 text-[#ffd2ca]"
+                        : "border-cyan-200/35 bg-cyan-200/10 text-cyan-50"
                     }`}
                   >
                     {reviewLearning.message}
@@ -904,7 +905,7 @@ export function WritingWorkbench() {
                   </button>
                   {acceptedChapter && (
                     <>
-                      <span className="rounded-md border border-[#c8d8c5] bg-[#edf4ee] px-3 py-2 text-sm text-[#315c45]">
+                      <span className="rounded-md border border-cyan-200/35 bg-cyan-200/10 px-3 py-2 text-sm text-cyan-50">
                         已推进：{acceptedChapter.status} · {acceptedChapter.reviewScore}
                       </span>
                       <button
@@ -920,13 +921,13 @@ export function WritingWorkbench() {
                 </div>
                 <div className="grid gap-2 md:grid-cols-3">
                   {reviewReport.agents.map((agent) => (
-                    <div key={agent.agent} className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2">
+                    <div key={agent.agent} className="data-card rounded-md px-3 py-2">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-[#26332b]">{agent.agent}</p>
-                        <p className="text-sm font-semibold text-[#315c45]">{agent.score}</p>
+                        <p className="text-sm font-semibold text-[#e8f5f1]">{agent.agent}</p>
+                        <p className="accent-text text-sm font-semibold">{agent.score}</p>
                       </div>
                       {agent.issues.length > 0 && (
-                        <p className="mt-1 text-xs leading-5 text-[#8a3a2f]">
+                        <p className="danger-text mt-1 text-xs leading-5">
                           {agent.issues.map((issue) => `${issue.severity}: ${issue.message}`).join(" / ")}
                         </p>
                       )}
@@ -937,7 +938,7 @@ export function WritingWorkbench() {
                 <ReviewList title="修订建议" items={reviewReport.suggestions.slice(0, 8)} empty="暂无建议。" />
               </div>
             ) : (
-              <p className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2 text-sm text-[#63695e]">
+              <p className="data-card soft-text rounded-md px-3 py-2 text-sm">
                 生成或粘贴正文后点击“审稿”，这里会显示连续性、正典、声纹、反 AI 味、网文节奏和文学性评分。
               </p>
             )}
@@ -951,12 +952,12 @@ export function WritingWorkbench() {
                   <Metric label="状态" value={memorySnapshot.status} />
                   <Metric label="正典事实" value={String(memorySnapshot.canonFacts.length)} />
                 </div>
-                <div className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2">
-                  <p className="text-xs font-semibold text-[#697064]">Obsidian 路径</p>
-                  <p className="mt-1 break-all text-xs leading-5 text-[#3f463e]">{memorySnapshot.vaultPath}</p>
+                <div className="data-card rounded-md px-3 py-2">
+                  <p className="muted-text text-xs font-semibold">Obsidian 路径</p>
+                  <p className="soft-text mt-1 break-all text-xs leading-5">{memorySnapshot.vaultPath}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {memorySnapshot.obsidianLinks.map((link) => (
-                      <span key={link} className="rounded border border-[#d8d6cc] bg-white px-2 py-1 text-xs text-[#4f584f]">
+                      <span key={link} className="rounded border border-cyan-200/18 bg-cyan-200/8 px-2 py-1 text-xs text-cyan-50">
                         {link}
                       </span>
                     ))}
@@ -964,16 +965,16 @@ export function WritingWorkbench() {
                 </div>
                 {memorySnapshot.canonFacts.length > 0 && (
                   <div>
-                    <h3 className="text-xs font-semibold uppercase text-[#697064]">Canon Facts</h3>
-                    <ul className="mt-2 grid gap-1 text-sm leading-6 text-[#3f463e]">
+                    <h3 className="muted-text text-xs font-semibold uppercase tracking-[0.16em]">Canon Facts</h3>
+                    <ul className="soft-text mt-2 grid gap-1 text-sm leading-6">
                       {memorySnapshot.canonFacts.slice(-6).map((fact, index) => (
                         <li
                           key={`${fact.fact}-${index}`}
-                          className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-1"
+                          className="data-card rounded-md px-3 py-1"
                         >
                           {fact.fact}
                           {fact.must_not?.length ? (
-                            <span className="ml-2 text-xs text-[#8a3a2f]">禁写：{fact.must_not.join(" / ")}</span>
+                            <span className="danger-text ml-2 text-xs">禁写：{fact.must_not.join(" / ")}</span>
                           ) : null}
                         </li>
                       ))}
@@ -988,23 +989,23 @@ export function WritingWorkbench() {
                 </div>
                 {memorySnapshot.modelCalls.length > 0 && (
                   <div>
-                    <h3 className="text-xs font-semibold uppercase text-[#697064]">Model Calls</h3>
+                    <h3 className="muted-text text-xs font-semibold uppercase tracking-[0.16em]">Model Calls</h3>
                     <div className="mt-2 grid gap-2 md:grid-cols-2">
                       {memorySnapshot.modelCalls.map((call, index) => (
                         <div
                           key={`${call.at}-${call.operation}-${index}`}
-                          className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2 text-xs leading-5 text-[#3f463e]"
+                          className="data-card soft-text rounded-md px-3 py-2 text-xs leading-5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold text-[#26332b]">{call.operation || "model-call"}</span>
-                            <span className={call.status === "ERROR" ? "text-[#8a3a2f]" : "text-[#315c45]"}>
+                            <span className="font-semibold text-[#e8f5f1]">{call.operation || "model-call"}</span>
+                            <span className={call.status === "ERROR" ? "danger-text" : "accent-text"}>
                               {call.status || "UNKNOWN"}
                             </span>
                           </div>
-                          <p className="mt-1 break-all text-[#697064]">
+                          <p className="muted-text mt-1 break-all">
                             {call.model || "unknown model"} · {call.durationMs ?? 0}ms
                           </p>
-                          {call.error && <p className="mt-1 text-[#8a3a2f]">{call.error}</p>}
+                          {call.error && <p className="danger-text mt-1">{call.error}</p>}
                         </div>
                       ))}
                     </div>
@@ -1016,7 +1017,7 @@ export function WritingWorkbench() {
                 </button>
               </div>
             ) : (
-              <div className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2 text-sm leading-6 text-[#63695e]">
+              <div className="data-card soft-text rounded-md px-3 py-2 text-sm leading-6">
                 当前作品的 Common 经验、本书技能记忆、正典事实和参考画像会在这里汇合。
               </div>
             )}
@@ -1039,20 +1040,20 @@ export function WritingWorkbench() {
                 </button>
               </div>
               {!isComplete && (
-                <p className="mt-2 text-xs leading-5 text-[#697064]">
+                <p className="muted-text mt-2 text-xs leading-5">
                   完本复盘会沉淀到 Common 和本书技能记忆；请先在审稿通过后推进章节，再标记完本。
                 </p>
               )}
             </ToolPanel>
 
-            <section className="rounded-lg border border-[#d8d6cc] bg-white p-4">
-              <h2 className="mb-3 text-sm font-semibold">运行记录</h2>
-              {busy && <p className="mb-3 rounded-md bg-[#fff4d8] px-3 py-2 text-sm">正在执行：{busy}</p>}
+            <section className="tool-panel p-4">
+              <h2 className="tool-panel-title mb-3 text-sm font-semibold">运行记录</h2>
+              {busy && <p className="mb-3 rounded-md border border-[#ffd37a]/35 bg-[#ffd37a]/10 px-3 py-2 text-sm text-[#ffe7ad]">正在执行：{busy}</p>}
               <div className="space-y-2">
                 {logs.map((log, index) => (
-                  <div key={`${log.title}-${index}`} className="rounded-md border border-[#e7e2d5] bg-[#fbfaf7] p-3">
-                    <p className="text-sm font-medium">{log.title}</p>
-                    <p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-[#63695e]">{log.detail}</p>
+                  <div key={`${log.title}-${index}`} className="data-card rounded-md p-3">
+                    <p className="text-sm font-medium text-[#e8f5f1]">{log.title}</p>
+                    <p className="soft-text mt-1 whitespace-pre-wrap text-xs leading-5">{log.detail}</p>
                   </div>
                 ))}
               </div>
@@ -1066,19 +1067,19 @@ export function WritingWorkbench() {
 
 function StatusPill({ icon, label }: { icon: React.ReactNode; label: string }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-md border border-[#d8d6cc] bg-white px-3 py-2">
-      {icon}
-      {label}
+    <span className="status-pill inline-flex min-h-10 items-center gap-2 rounded-md px-3 py-2">
+      <span className="accent-text">{icon}</span>
+      <span className="truncate">{label}</span>
     </span>
   );
 }
 
 function ToolPanel({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-[#d8d6cc] bg-white p-4">
+    <section className="tool-panel p-4">
       <div className="mb-3 flex items-center gap-2">
-        {icon}
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <span className="accent-text">{icon}</span>
+        <h2 className="tool-panel-title text-sm font-semibold">{title}</h2>
       </div>
       {children}
     </section>
@@ -1087,9 +1088,9 @@ function ToolPanel({ icon, title, children }: { icon: React.ReactNode; title: st
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2">
-      <p className="text-xs text-[#697064]">{label}</p>
-      <p className="mt-1 truncate text-sm font-semibold text-[#26332b]">{value}</p>
+    <div className="data-card rounded-md px-3 py-2">
+      <p className="muted-text text-xs">{label}</p>
+      <p className="mt-1 truncate text-sm font-semibold text-[#e8f5f1]">{value}</p>
     </div>
   );
 }
@@ -1097,10 +1098,10 @@ function Metric({ label, value }: { label: string; value: string }) {
 function ReviewList({ title, items, empty }: { title: string; items: string[]; empty: string }) {
   return (
     <div>
-      <h3 className="text-xs font-semibold uppercase text-[#697064]">{title}</h3>
-      <ul className="mt-2 space-y-1 text-sm leading-6 text-[#3f463e]">
+      <h3 className="muted-text text-xs font-semibold uppercase tracking-[0.16em]">{title}</h3>
+      <ul className="soft-text mt-2 space-y-1 text-sm leading-6">
         {(items.length ? items : [empty]).map((item) => (
-          <li key={item} className="rounded-md bg-[#fbfaf7] px-3 py-1">
+          <li key={item} className="data-card rounded-md px-3 py-1">
             {item}
           </li>
         ))}
@@ -1111,9 +1112,9 @@ function ReviewList({ title, items, empty }: { title: string; items: string[]; e
 
 function MemoryPreview({ title, content }: { title: string; content: string }) {
   return (
-    <div className="rounded-md border border-[#e4e1d8] bg-[#fbfaf7] px-3 py-2">
-      <h3 className="text-xs font-semibold uppercase text-[#697064]">{title}</h3>
-      <pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5 text-[#3f463e]">
+    <div className="data-card rounded-md px-3 py-2">
+      <h3 className="muted-text text-xs font-semibold uppercase tracking-[0.16em]">{title}</h3>
+      <pre className="soft-text mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5">
         {content}
       </pre>
     </div>
