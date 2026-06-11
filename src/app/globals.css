@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f7f7f4;
+  --foreground: #20231f;
+  --font-app-sans: Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-app-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-app-sans);
+  --font-mono: var(--font-app-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-app-sans);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.input,
+.textarea {
+  width: 100%;
+  border: 1px solid #d8d6cc;
+  border-radius: 6px;
+  background: #fffdf8;
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  outline: none;
+}
+
+.input:focus,
+.textarea:focus {
+  border-color: #315c45;
+  box-shadow: 0 0 0 3px rgba(49, 92, 69, 0.14);
+}
+
+.primary-button,
+.secondary-button,
+.icon-button {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.primary-button {
+  width: 100%;
+  background: #315c45;
+  color: #fffdf8;
+  padding: 0.625rem 0.875rem;
+}
+
+.secondary-button {
+  border: 1px solid #c9c5b8;
+  background: #fbfaf7;
+  color: #26332b;
+  padding: 0.625rem 0.75rem;
+}
+
+.icon-button {
+  width: 2.75rem;
+  border: 1px solid #c9c5b8;
+  background: #315c45;
+  color: #fffdf8;
+}

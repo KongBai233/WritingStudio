@@ -1,0 +1,190 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { jsonHandler } from "./api";
+import { createWorkspaceStore } from "./storage";
+import { createChapterPlan, importReferenceSource } from "./workflows";
+
+describe("api error handling", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.TEST_WRITING_KEY;
+  });
+
+  it("returns a client error for workflow guard failures", async () => {
+    const response = await jsonHandler(async () => {
+      throw new Error("drafting chapter 2 requires a confirmed chapter plan");
+    });
+
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toMatchObject({
+      error: {
+        code: "REQUEST_ERROR",
+        message: "drafting chapter 2 requires a confirmed chapter plan",
+      },
+    });
+  });
+
+  it("accepts a provider body when profiling a reference through the route", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const source = join(root, "route-reference.txt");
+    await writeFile(source, "Silver Phoenix Tower opened above the winter market.", "utf8");
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    process.env.WRITING_VAULT_ROOT = root;
+    process.env.TEST_WRITING_KEY = "sk-route-profile";
+    const fetchMock = vi.fn(async () => {
+      return {
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  rhythm: "模型生成的路线画像节奏。",
+                  conflictDensity: "压力外化到物件。",
+                  pointOfView: "近距离第三人称。",
+                  voice: "克制具体。",
+                  hooks: ["物件异动"],
+                  constraints: ["只学习结构。"],
+                }),
+              },
+            },
+          ],
+        }),
+      } as Response;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      const store = createWorkspaceStore(root);
+      const novel = await store.createNovel({
+        title: "Route Profile Test Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for route profile tests.",
+      });
+      const reference = await importReferenceSource(store, {
+        novelSlug: novel.slug,
+        kind: "LOCAL_FILE",
+        source,
+        note: "legal local sample",
+      });
+      const { POST } = await import("../app/api/references/[id]/profile/route");
+
+      const response = await POST(
+        new Request("http://localhost/api/references/profile", {
+          method: "POST",
+          body: JSON.stringify({
+            provider: {
+              baseUrl: "https://api.example.test/v1",
+              apiKeyRef: "TEST_WRITING_KEY",
+              model: "profile-pro",
+              temperature: 0.2,
+              maxTokens: 1200,
+            },
+          }),
+        }),
+        { params: Promise.resolve({ id: reference.id }) },
+      );
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.data.referenceId).toBe(reference.id);
+      expect(payload.data.rhythm).toContain("模型生成");
+      expect(payload.data.constraints.join("\n")).toContain("do not reuse reference-specific terms");
+      expect(fetchMock).toHaveBeenCalledOnce();
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("confirms a chapter plan through the route", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    process.env.WRITING_VAULT_ROOT = root;
+
+    try {
+      const store = createWorkspaceStore(root);
+      const novel = await store.createNovel({
+        title: "Route Plan Confirmation Test Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for route plan confirmation tests.",
+      });
+      const plan = await createChapterPlan(store, {
+        novelSlug: novel.slug,
+        chapterNumber: 1,
+        goal: "Mara confirms the plan.",
+      });
+      const { POST } = await import("../app/api/chapters/confirm-plan/route");
+
+      const response = await POST(
+        new Request("http://localhost/api/chapters/confirm-plan", {
+          method: "POST",
+          body: JSON.stringify({
+            novelSlug: novel.slug,
+            chapterNumber: 1,
+            goal: plan.goal,
+            plan: `${plan.markdown}\n\n## 人审确认\n- 保留开场物件压力。`,
+          }),
+        }),
+      );
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.data.confirmedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      await expect(
+        store.readText(["Novels", novel.slug, "Chapters", "chapter-0001.plan.md"]),
+      ).resolves.toContain("人审确认");
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("tests model provider connectivity through the route without leaking secrets", async () => {
+    process.env.TEST_WRITING_KEY = "sk-route-model-test";
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ choices: [{ message: { content: "ok with hidden content" } }] }),
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { POST } = await import("../app/api/model/test/route");
+
+    const response = await POST(
+      new Request("http://localhost/api/model/test", {
+        method: "POST",
+        body: JSON.stringify({
+          baseUrl: "https://api.example.test/v1",
+          apiKeyRef: "TEST_WRITING_KEY",
+          model: "writer-pro",
+          temperature: 0.2,
+          maxTokens: 1200,
+        }),
+      }),
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload.data).toMatchObject({
+      ok: true,
+      model: "writer-pro",
+      provider: expect.objectContaining({ apiKey: "***" }),
+    });
+    expect(JSON.stringify(payload)).not.toContain("sk-route-model-test");
+    expect(JSON.stringify(payload)).not.toContain("hidden content");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
