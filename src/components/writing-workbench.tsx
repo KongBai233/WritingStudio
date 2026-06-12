@@ -63,6 +63,20 @@ type ReviewReport = {
   suggestions: string[];
 };
 
+type SelfReviewReport = {
+  agent: "author-self-review";
+  score: number;
+  strengths: string[];
+  risks: string[];
+  improvements: string[];
+};
+
+type SerialRunResult = {
+  startChapterNumber: number;
+  chapterCount: number;
+  chapters: Array<{ chapterNumber: number; content: string; review?: ReviewReport }>;
+};
+
 type AcceptedChapter = {
   status: "ACCEPTED";
   reviewScore: number;
@@ -231,7 +245,10 @@ export function WritingWorkbench() {
   const [confirmedChapterPlanMarkdown, setConfirmedChapterPlanMarkdown] = useState("");
   const [draft, setDraft] = useState("");
   const [reviewReport, setReviewReport] = useState<ReviewReport | null>(null);
+  const [selfReviewReport, setSelfReviewReport] = useState<SelfReviewReport | null>(null);
   const [acceptedChapter, setAcceptedChapter] = useState<AcceptedChapter | null>(null);
+  const [serialChapterCount, setSerialChapterCount] = useState(3);
+  const [serialRun, setSerialRun] = useState<SerialRunResult | null>(null);
   const [retrospective, setRetrospective] = useState("第一卷节奏偏慢，人物声纹在第三章后变稳定。");
   const [canonFact, setCanonFact] = useState("主角不能读古代文字。");
   const [canonKnownBy, setCanonKnownBy] = useState("主角");
@@ -335,6 +352,8 @@ export function WritingWorkbench() {
         setConfirmedChapterPlanMarkdown("");
         setDraft("");
         setReviewReport(null);
+        setSelfReviewReport(null);
+        setSerialRun(null);
         setAcceptedChapter(null);
       },
     );
@@ -439,6 +458,8 @@ export function WritingWorkbench() {
         setChapterPlanMarkdown(plan.markdown);
         setConfirmedChapterPlanMarkdown("");
         setReviewReport(null);
+        setSelfReviewReport(null);
+        setSerialRun(null);
         setAcceptedChapter(null);
       },
     );
@@ -477,6 +498,8 @@ export function WritingWorkbench() {
       (value) => {
         setDraft(value.content);
         setReviewReport(null);
+        setSelfReviewReport(null);
+        setSerialRun(null);
         setAcceptedChapter(null);
       },
     );
@@ -496,6 +519,71 @@ export function WritingWorkbench() {
       (report) => {
         setReviewReport(report);
         setAcceptedChapter(null);
+      },
+    );
+  }
+
+  function selfReviewChapter() {
+    if (!activeSlug || !draft) return;
+    const providerConfig = useModel ? provider : undefined;
+    run<SelfReviewReport>(
+      "作者自我评审",
+      () =>
+        postJson(`/api/chapters/${chapterNumber}/self-review`, {
+          novelSlug: activeSlug,
+          content: draft,
+          provider: providerConfig,
+        }),
+      (report) => {
+        setSelfReviewReport(report);
+      },
+    );
+  }
+
+  function optimizeDraft() {
+    if (!activeSlug || !draft) return;
+    const providerConfig = useModel ? provider : undefined;
+    run<{ content: string; review?: ReviewReport }>(
+      "优化章节",
+      () =>
+        postJson(`/api/chapters/${chapterNumber}/optimize`, {
+          novelSlug: activeSlug,
+          content: draft,
+          provider: providerConfig,
+        }),
+      (value) => {
+        setDraft(value.content);
+        if (value.review) setReviewReport(value.review);
+        setAcceptedChapter(null);
+        refreshMemory();
+      },
+    );
+  }
+
+  function runSerial() {
+    if (!activeSlug) return;
+    const providerConfig = useModel ? provider : undefined;
+    const chapterCount = Math.min(20, Math.max(1, Math.trunc(serialChapterCount) || 1));
+    run<SerialRunResult>(
+      "连载生成",
+      () =>
+        postJson("/api/chapters/serial", {
+          novelSlug: activeSlug,
+          startChapterNumber: chapterNumber,
+          chapterCount,
+          goal: chapterGoal,
+          provider: providerConfig,
+        }),
+      (value) => {
+        setSerialRun(value);
+        const latest = value.chapters.at(-1);
+        if (latest) {
+          setChapterNumber(latest.chapterNumber);
+          setDraft(latest.content);
+          if (latest.review) setReviewReport(latest.review);
+        }
+        setAcceptedChapter(null);
+        refreshMemory();
       },
     );
   }
@@ -557,6 +645,8 @@ export function WritingWorkbench() {
     setConfirmedChapterPlanMarkdown(next.confirmedChapterPlanMarkdown);
     setDraft(next.draft);
     setReviewReport(next.reviewReport);
+    setSelfReviewReport(null);
+    setSerialRun(null);
     setAcceptedChapter(next.acceptedChapter);
     refreshMemory();
     addLog("进入下一章", `已切换到第 ${next.chapterNumber} 章。`);
@@ -676,6 +766,8 @@ export function WritingWorkbench() {
                         setConfirmedChapterPlanMarkdown("");
                         setDraft("");
                         setReviewReport(null);
+                        setSelfReviewReport(null);
+                        setSerialRun(null);
                         setAcceptedChapter(null);
                       }}
                     >
@@ -808,7 +900,7 @@ export function WritingWorkbench() {
             </ToolPanel>
 
             <ToolPanel icon={<Sparkles size={18} />} title="章节闭环">
-              <div className="grid gap-2 sm:grid-cols-[120px_1fr]">
+              <div className="grid gap-2 sm:grid-cols-[96px_1fr_120px]">
                 <input
                   className="input"
                   type="number"
@@ -818,6 +910,8 @@ export function WritingWorkbench() {
                     setChapterPlanMarkdown("");
                     setConfirmedChapterPlanMarkdown("");
                     setReviewReport(null);
+                    setSelfReviewReport(null);
+                    setSerialRun(null);
                     setAcceptedChapter(null);
                   }}
                   aria-label="章节号"
@@ -830,12 +924,26 @@ export function WritingWorkbench() {
                     setChapterPlanMarkdown("");
                     setConfirmedChapterPlanMarkdown("");
                     setReviewReport(null);
+                    setSelfReviewReport(null);
+                    setSerialRun(null);
                     setAcceptedChapter(null);
                   }}
                   aria-label="章节目标"
                 />
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={serialChapterCount}
+                  onChange={(event) => {
+                    const value = Math.trunc(Number(event.target.value)) || 1;
+                    setSerialChapterCount(Math.min(20, Math.max(1, value)));
+                  }}
+                  aria-label="连载章节数"
+                />
               </div>
-              <div className="mt-3 grid gap-2 sm:grid-cols-5">
+              <div className="mt-3 grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
                 <button className="secondary-button" onClick={planChapter} disabled={!activeSlug || Boolean(busy)}>
                   规划
                 </button>
@@ -856,9 +964,18 @@ export function WritingWorkbench() {
                 <button className="secondary-button" onClick={reviewChapter} disabled={!draft || Boolean(busy)}>
                   审稿
                 </button>
+                <button className="secondary-button" onClick={selfReviewChapter} disabled={!draft || Boolean(busy)}>
+                  自评
+                </button>
+                <button className="secondary-button" onClick={optimizeDraft} disabled={!draft || Boolean(busy)}>
+                  优化
+                </button>
                 <button className="secondary-button" onClick={reviseDraft} disabled={!draft || Boolean(busy)}>
                   <RefreshCcw size={15} />
                   修订
+                </button>
+                <button className="secondary-button" onClick={runSerial} disabled={!activeSlug || !chapterGoal.trim() || Boolean(busy)}>
+                  连载
                 </button>
               </div>
               <textarea
@@ -889,6 +1006,43 @@ export function WritingWorkbench() {
                   </div>
                 )}
               </div>
+              {(selfReviewReport || serialRun) && (
+                <div className="mt-3 grid gap-2 lg:grid-cols-2">
+                  {selfReviewReport && (
+                    <div className="data-card rounded-md px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-[#e8f5f1]">作者自评</p>
+                        <p className="accent-text text-sm font-semibold">{selfReviewReport.score}</p>
+                      </div>
+                      <ReviewList
+                        title="优化重点"
+                        items={selfReviewReport.improvements.slice(0, 4)}
+                        empty="暂无优化重点。"
+                      />
+                      <ReviewList title="风险" items={selfReviewReport.risks.slice(0, 3)} empty="暂无明显风险。" />
+                    </div>
+                  )}
+                  {serialRun && (
+                    <div className="data-card rounded-md px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-[#e8f5f1]">连载结果</p>
+                        <p className="accent-text text-sm font-semibold">
+                          {serialRun.chapters.length}/{serialRun.chapterCount}
+                        </p>
+                      </div>
+                      <p className="soft-text mt-2 text-sm leading-6">
+                        已生成章节：{serialRun.chapters.map((chapter) => chapter.chapterNumber).join("、") || "暂无"}
+                      </p>
+                      {serialRun.chapters.at(-1)?.review && (
+                        <p className="muted-text mt-1 text-xs leading-5">
+                          最新回归：{serialRun.chapters.at(-1)?.review?.status} ·{" "}
+                          {serialRun.chapters.at(-1)?.review?.score}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </ToolPanel>
           </div>
 
@@ -955,6 +1109,8 @@ export function WritingWorkbench() {
               onChange={(event) => {
                 setDraft(event.target.value);
                 setReviewReport(null);
+                setSelfReviewReport(null);
+                setSerialRun(null);
                 setAcceptedChapter(null);
               }}
               placeholder="生成后的章节正文会出现在这里，也可以粘贴已有正文后直接审稿。"

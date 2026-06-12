@@ -15,7 +15,10 @@ import {
   importReferenceSource,
   readNovelMemorySnapshot,
   reviseChapter,
+  optimizeChapter,
   runChapterReview,
+  runChapterSelfReview,
+  runSerialChapters,
   searchReferenceCandidates,
   writeNovelRetrospective,
 } from "./workflows";
@@ -1217,6 +1220,106 @@ describe("writing workflows", () => {
         store.readJson<{ status: string }>(["Novels", novel.slug, "project.json"]),
       ).resolves.toMatchObject({ status: "REVIEWING" });
       await expect(store.readText(["Novels", novel.slug, "State.md"])).resolves.toContain("REVIEWING");
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("writes an author self-review without replacing the multi-agent review", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Self Review Test Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for self-review tests.",
+      });
+
+      const report = await runChapterSelfReview(store, {
+        novelSlug: novel.slug,
+        chapterNumber: 1,
+        content: "Mara kept the sealed letter under her sleeve and left the archive before dawn.",
+      });
+
+      expect(report.agent).toBe("author-self-review");
+      expect(report.score).toBeGreaterThan(0);
+      expect(report.improvements.length).toBeGreaterThan(0);
+      await expect(
+        store.readText(["Novels", novel.slug, "Reviews", "chapter-0001.self-review.md"]),
+      ).resolves.toContain("author-self-review");
+      await expect(
+        store.readJson(["Novels", novel.slug, "Reviews", "chapter-0001.review.json"]),
+      ).rejects.toThrow();
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("optimizes a chapter using self-review notes and runs regression review", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Optimize Test Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for chapter optimization tests.",
+      });
+      await runChapterSelfReview(store, {
+        novelSlug: novel.slug,
+        chapterNumber: 1,
+        content: "Mara felt indescribable emotion. Fate began to turn.",
+      });
+
+      const optimized = await optimizeChapter(store, {
+        novelSlug: novel.slug,
+        chapterNumber: 1,
+        content: "Mara felt indescribable emotion. Fate began to turn.",
+      });
+
+      expect(optimized.content).not.toContain("Fate began to turn");
+      expect(optimized.review).toBeDefined();
+      await expect(
+        store.readText(["Novels", novel.slug, "Chapters", "chapter-0001.optimized.md"]),
+      ).resolves.toContain("Optimization Notes");
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("serializes optional chapter count into planned and drafted chapters", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Serial Test Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for serial chapter tests.",
+      });
+
+      const result = await runSerialChapters(store, {
+        novelSlug: novel.slug,
+        startChapterNumber: 1,
+        chapterCount: 2,
+        goal: "Mara follows the ledger clue.",
+      });
+
+      expect(result.chapters).toHaveLength(2);
+      expect(result.chapters.map((chapter) => chapter.chapterNumber)).toEqual([1, 2]);
+      await expect(
+        store.readText(["Novels", novel.slug, "Chapters", "chapter-0001.md"]),
+      ).resolves.toContain("Mara follows the ledger clue.");
+      await expect(
+        store.readText(["Novels", novel.slug, "Chapters", "chapter-0002.md"]),
+      ).resolves.toContain("Mara follows the ledger clue.");
+      await expect(
+        store.readText(["Novels", novel.slug, "Serial Runs.jsonl"]),
+      ).resolves.toContain('"chapterCount":2');
     } finally {
       await rm(root, { force: true, recursive: true });
     }

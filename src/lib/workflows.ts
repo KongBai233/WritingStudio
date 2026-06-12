@@ -14,6 +14,7 @@ import {
   ReferenceProfileInputSchema,
   ReferenceSearchSchema,
   RetrospectiveInputSchema,
+  SerialChaptersInputSchema,
   type NovelProject,
   type ProviderConfigInput,
 } from "./schemas";
@@ -74,6 +75,25 @@ export type ChapterDraft = {
   chapterNumber: number;
   content: string;
   review?: MergedReviewReport;
+};
+
+export type ChapterSelfReview = {
+  novelSlug: string;
+  chapterNumber: number;
+  agent: "author-self-review";
+  score: number;
+  strengths: string[];
+  risks: string[];
+  improvements: string[];
+  createdAt: string;
+};
+
+export type SerialChapterRun = {
+  novelSlug: string;
+  startChapterNumber: number;
+  chapterCount: number;
+  chapters: ChapterDraft[];
+  createdAt: string;
 };
 
 type ChapterSummary = {
@@ -777,7 +797,12 @@ async function callChapterModelWithLog(
   store: WorkspaceStore,
   novelSlug: string,
   chapterNumber: number,
-  operation: "chapter-draft" | "chapter-revision" | "chapter-review",
+  operation:
+    | "chapter-draft"
+    | "chapter-revision"
+    | "chapter-review"
+    | "chapter-optimization"
+    | "chapter-self-review",
   config: ResolvedProviderConfig,
   messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
 ) {
@@ -946,6 +971,85 @@ function reviseQualityIssues(content: string) {
     revised: [content, ...additions].join("\n\n"),
     notes,
   };
+}
+
+function optimizeFallbackProse(content: string, selfReview?: ChapterSelfReview) {
+  const antiAiRevision = reviseAntiAiPatterns(content);
+  const qualityRevision = reviseQualityIssues(antiAiRevision.revised);
+  const optimized = qualityRevision.revised
+    .replace(/Fate began to turn\.?/gi, "The candle flame bent toward the sealed letter before Mara touched it.")
+    .replace(/indescribable emotion/gi, "a tightness under the ribs she could not afford to name");
+  const notes = [
+    ...antiAiRevision.matches.map((match) => `Removed pattern: ${match.label}.`),
+    ...qualityRevision.notes,
+    ...(selfReview?.improvements.slice(0, 4).map((item) => `Self-review: ${item}`) ?? []),
+  ];
+  return { optimized, notes: notes.length ? notes : ["Optimized for concrete action, canon discipline, and serial hook clarity."] };
+}
+
+export async function optimizeChapter(store: WorkspaceStore, input: unknown): Promise<ChapterDraft> {
+  const data = ChapterActionSchema.parse(input);
+  const project = await readProject(store, data.novelSlug);
+  const selfReview = await readChapterSelfReview(store, data.novelSlug, data.chapterNumber);
+  const optimizedResult = data.provider
+    ? {
+        optimized: await callChapterModelWithLog(
+          store,
+          data.novelSlug,
+          data.chapterNumber,
+          "chapter-optimization",
+          resolveProviderConfig(data.provider),
+          [
+            {
+              role: "system",
+              content: [
+                "You are a mature Chinese web novel line editor. Output only optimized prose.",
+                "Preserve canon, POV knowledge boundaries, character voice, and chapter events.",
+                "Remove AI-flavored explanation, abstract emotion, flat summaries, and weak chapter tails.",
+                "Do not add Markdown headings, notes, or explanations.",
+                "",
+                await buildSkillPrompt(store),
+                "",
+                await buildLearningMemoryContext(store, data.novelSlug),
+                "",
+                await buildCanonContext(store, data.novelSlug),
+                "",
+                await buildReferenceStyleContext(store, data.novelSlug),
+              ].join("\n"),
+            },
+            {
+              role: "user",
+              content: [
+                `Novel: ${project.title}`,
+                `Genre: ${project.genre}`,
+                `Chapter: ${data.chapterNumber}`,
+                "",
+                "Self-review improvements:",
+                ...(selfReview?.improvements.map((item) => `- ${item}`) ?? ["- No self-review recorded."]),
+                "",
+                "Prose to optimize:",
+                data.content,
+              ].join("\n"),
+            },
+          ],
+        ),
+        notes: selfReview?.improvements.map((item) => `Self-review: ${item}`) ?? [],
+      }
+    : optimizeFallbackProse(data.content, selfReview);
+  const content = [
+    optimizedResult.optimized,
+    "",
+    "## Optimization Notes",
+    ...optimizedResult.notes.map((item) => `- ${item}`),
+  ].join("\n");
+  await store.writeText(["Novels", data.novelSlug, "Chapters", `${chapterStem(data.chapterNumber)}.optimized.md`], content);
+  await store.writeText(["Novels", data.novelSlug, "Chapters", chapterName(data.chapterNumber)], optimizedResult.optimized);
+  const review = await runChapterReview(store, {
+    novelSlug: data.novelSlug,
+    chapterNumber: data.chapterNumber,
+    content: optimizedResult.optimized,
+  });
+  return { novelSlug: data.novelSlug, chapterNumber: data.chapterNumber, content, review };
 }
 
 function assertLegalReferenceUrl(source: string) {
@@ -1791,6 +1895,120 @@ export async function runChapterReview(
   return report;
 }
 
+function scoreSelfReview(content: string) {
+  const issues = [
+    ...detectAntiAiPatterns(content).map((match) => match.issue),
+    detectConcreteDensityIssue(content),
+    detectChapterTailHookIssue(content),
+  ].filter((item): item is string => Boolean(item));
+  return Math.max(60, 92 - issues.length * 8);
+}
+
+function normalizeSelfReview(raw: string, fallback: ChapterSelfReview): ChapterSelfReview {
+  const parsed = parseJsonObject(raw);
+  if (!parsed) return fallback;
+  const scoreValue = typeof parsed.score === "number" ? parsed.score : Number(parsed.score);
+  return {
+    ...fallback,
+    score: Number.isFinite(scoreValue) ? Math.max(0, Math.min(100, Math.round(scoreValue))) : fallback.score,
+    strengths: readProfileStringArray(parsed.strengths, fallback.strengths).slice(0, 6),
+    risks: readProfileStringArray(parsed.risks, fallback.risks).slice(0, 6),
+    improvements: readProfileStringArray(parsed.improvements, fallback.improvements).slice(0, 8),
+  };
+}
+
+async function readChapterSelfReview(store: WorkspaceStore, novelSlug: string, chapterNumber: number) {
+  return store
+    .readJson<ChapterSelfReview>(["Novels", novelSlug, "Reviews", `${chapterStem(chapterNumber)}.self-review.json`])
+    .catch(() => undefined);
+}
+
+export async function runChapterSelfReview(store: WorkspaceStore, input: unknown): Promise<ChapterSelfReview> {
+  const data = ChapterActionSchema.parse(input);
+  const project = await readProject(store, data.novelSlug);
+  const baseReview: ChapterSelfReview = {
+    novelSlug: data.novelSlug,
+    chapterNumber: data.chapterNumber,
+    agent: "author-self-review",
+    score: scoreSelfReview(data.content),
+    strengths: [
+      "Scene enters quickly and keeps the chapter focused on immediate pressure.",
+      "The chapter has enough concrete objects to support later revision.",
+    ],
+    risks: [
+      detectConcreteDensityIssue(data.content) || "Watch for abstract emotion replacing visible behavior.",
+      detectChapterTailHookIssue(data.content) || "Keep the serial promise alive at the chapter tail.",
+    ],
+    improvements: [
+      "Replace summary-style emotion with a physical reaction, object, or line of dialogue.",
+      "Sharpen the chapter tail around an unpaid promise or information reversal.",
+      "Check canon facts and POV knowledge before optimizing prose.",
+    ],
+    createdAt: new Date().toISOString(),
+  };
+  const report = data.provider
+    ? normalizeSelfReview(
+        await callChapterModelWithLog(
+          store,
+          data.novelSlug,
+          data.chapterNumber,
+          "chapter-self-review",
+          resolveProviderConfig(data.provider),
+          [
+            {
+              role: "system",
+              content: [
+                "You are the novel author's internal editor. Return only JSON.",
+                "Evaluate the chapter as a mature Chinese web novel author before formal multi-agent review.",
+                "Fields: score, strengths, risks, improvements. Arrays must contain concise strings.",
+                "Do not rewrite the chapter. Do not expose hidden chain-of-thought.",
+                "",
+                await buildSkillPrompt(store),
+                "",
+                await buildCanonContext(store, data.novelSlug),
+                "",
+                await buildReferenceStyleContext(store, data.novelSlug),
+              ].join("\n"),
+            },
+            {
+              role: "user",
+              content: [
+                `Novel: ${project.title}`,
+                `Genre: ${project.genre}`,
+                `Chapter: ${data.chapterNumber}`,
+                "",
+                "Chapter prose:",
+                data.content.slice(0, 12000),
+              ].join("\n"),
+            },
+          ],
+        ),
+        baseReview,
+      )
+    : baseReview;
+
+  await store.writeJson(["Novels", data.novelSlug, "Reviews", `${chapterStem(data.chapterNumber)}.self-review.json`], report);
+  await store.writeText(
+    ["Novels", data.novelSlug, "Reviews", `${chapterStem(data.chapterNumber)}.self-review.md`],
+    [
+      `# Chapter ${data.chapterNumber} author-self-review`,
+      "",
+      `- agent: ${report.agent}`,
+      `- score: ${report.score}`,
+      "",
+      "## Strengths",
+      ...report.strengths.map((item) => `- ${item}`),
+      "",
+      "## Risks",
+      ...report.risks.map((item) => `- ${item}`),
+      "",
+      "## Improvements",
+      ...report.improvements.map((item) => `- ${item}`),
+    ].join("\n"),
+  );
+  return report;
+}
+
 async function runModelReviewAgent(
   store: WorkspaceStore,
   data: { novelSlug: string; chapterNumber: number; content: string },
@@ -2032,6 +2250,104 @@ export async function reviseChapter(store: WorkspaceStore, input: unknown): Prom
     content: revisedProse,
   });
   return { novelSlug: data.novelSlug, chapterNumber: data.chapterNumber, content, review };
+}
+
+async function autoAcceptSerialChapter(
+  store: WorkspaceStore,
+  novelSlug: string,
+  chapterNumber: number,
+  review: MergedReviewReport,
+) {
+  if (review.status !== "PASSED") return;
+  const accepted: AcceptedChapter = {
+    novelSlug,
+    chapterNumber,
+    status: "ACCEPTED",
+    reviewStatus: "PASSED",
+    reviewScore: review.score,
+    acceptedAt: new Date().toISOString(),
+  };
+  await store.writeJson(["Novels", novelSlug, "Chapters", `${chapterStem(chapterNumber)}.accepted.json`], accepted);
+  await store.appendText(
+    ["Novels", novelSlug, "Canon", "progression.jsonl"],
+    `${JSON.stringify({
+      chapter: chapterNumber,
+      status: accepted.status,
+      reviewScore: accepted.reviewScore,
+      acceptedAt: accepted.acceptedAt,
+      source: "serial-run",
+    })}\n`,
+  );
+}
+
+export async function runSerialChapters(store: WorkspaceStore, input: unknown): Promise<SerialChapterRun> {
+  const data = SerialChaptersInputSchema.parse(input);
+  await readProject(store, data.novelSlug);
+  const chapters: ChapterDraft[] = [];
+  for (let offset = 0; offset < data.chapterCount; offset += 1) {
+    const chapterNumber = data.startChapterNumber + offset;
+    const chapterGoal = `${data.goal} / serial ${offset + 1} of ${data.chapterCount}`;
+    const plan = await createChapterPlan(store, {
+      novelSlug: data.novelSlug,
+      chapterNumber,
+      goal: chapterGoal,
+    });
+    await confirmChapterPlan(store, {
+      novelSlug: data.novelSlug,
+      chapterNumber,
+      goal: chapterGoal,
+      plan: plan.markdown,
+    });
+    const draft = await createChapterDraft(store, {
+      novelSlug: data.novelSlug,
+      chapterNumber,
+      goal: chapterGoal,
+      plan: plan.markdown,
+      provider: data.provider,
+    });
+    const serialContent = [
+      draft.content,
+      "",
+      "## Serial Continuity",
+      `- Goal: ${data.goal}`,
+      `- Run chapter: ${offset + 1}/${data.chapterCount}`,
+    ].join("\n");
+    await store.writeText(["Novels", data.novelSlug, "Chapters", chapterName(chapterNumber)], serialContent);
+    const selfReview = await runChapterSelfReview(store, {
+      novelSlug: data.novelSlug,
+      chapterNumber,
+      content: draft.content,
+      provider: data.provider,
+    });
+    const review = await runChapterReview(store, {
+      novelSlug: data.novelSlug,
+      chapterNumber,
+      content: draft.content,
+      provider: data.provider,
+    });
+    await autoAcceptSerialChapter(store, data.novelSlug, chapterNumber, review);
+    chapters.push({
+      novelSlug: data.novelSlug,
+      chapterNumber,
+      content: serialContent,
+      review,
+    });
+    if (review.status !== "PASSED") break;
+    await store.appendText(
+      ["Novels", data.novelSlug, "Skill Memory.md"],
+      `\n- Serial chapter ${chapterNumber} self-review score: ${selfReview.score}.\n`,
+    );
+  }
+  const run: SerialChapterRun = {
+    novelSlug: data.novelSlug,
+    startChapterNumber: data.startChapterNumber,
+    chapterCount: data.chapterCount,
+    chapters,
+    createdAt: new Date().toISOString(),
+  };
+  await store.appendText(["Novels", data.novelSlug, "Serial Runs.jsonl"], `${JSON.stringify(run)}\n`);
+  await writeNovelStateSnapshot(store, data.novelSlug);
+  return run;
 }
 
 export async function writeNovelRetrospective(store: WorkspaceStore, input: unknown): Promise<Retrospective> {

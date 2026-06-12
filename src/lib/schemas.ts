@@ -63,6 +63,14 @@ export const ChapterActionSchema = z.object({
   provider: ProviderConfigSchema.optional(),
 });
 
+export const SerialChaptersInputSchema = z.object({
+  novelSlug: z.string().trim().min(1),
+  startChapterNumber: z.coerce.number().int().min(1),
+  chapterCount: z.coerce.number().int().min(1).max(20).default(1),
+  goal: z.string().trim().min(1).max(1000),
+  provider: ProviderConfigSchema.optional(),
+});
+
 export const ChapterAcceptSchema = z.object({
   novelSlug: z.string().trim().min(1),
   chapterNumber: z.coerce.number().int().min(1),
