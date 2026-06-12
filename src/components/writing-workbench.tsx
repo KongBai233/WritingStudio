@@ -155,6 +155,46 @@ function projectGenre(novel: NovelProject) {
   return cleanProjectText(novel.genre, "未设题材");
 }
 
+function isGarbledText(value: string) {
+  const text = value.trim();
+  if (!text) return false;
+  const questionMarks = (text.match(/\?/g) || []).length;
+  const mojibakeMarks = (text.match(/[�ÃÂåäæçèéï¼ã]/g) || []).length;
+  return /\?{2,}/.test(text) || questionMarks / text.length > 0.25 || mojibakeMarks > 0;
+}
+
+function cleanMemoryText(content: string) {
+  const lines = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!lines.length) return "暂无沉淀记录。";
+
+  const cleaned = lines
+    .map((line) => {
+      if (isGarbledText(line)) return "";
+      return line.replace(/\[\[|\]\]/g, "").replace(/#{1,6}\s*/g, "");
+    })
+    .filter(Boolean)
+    .slice(0, 8);
+
+  if (!cleaned.length) {
+    return "历史记录存在编码异常，建议重新写一次复盘沉淀。";
+  }
+  return cleaned.join("\n");
+}
+
+function obsidianLinkLabel(link: string) {
+  return link.replace(/\[\[|\]\]/g, "").replace(/\//g, " / ");
+}
+
+function displayMetricValue(value: string) {
+  if (value === "PLANNING" || value === "DRAFTING" || value === "REVIEWING" || value === "COMPLETE") {
+    return novelStatusLabel[value];
+  }
+  return cleanProjectText(value, "未命名作品");
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
@@ -1005,7 +1045,7 @@ export function WritingWorkbench() {
                   <div className="mt-2 flex flex-wrap gap-2">
                     {memorySnapshot.obsidianLinks.map((link) => (
                       <span key={link} className="rounded border border-cyan-200/18 bg-cyan-200/8 px-2 py-1 text-xs text-cyan-50">
-                        {link}
+                        {obsidianLinkLabel(link)}
                       </span>
                     ))}
                   </div>
@@ -1137,7 +1177,7 @@ function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="data-card rounded-md px-3 py-2">
       <p className="muted-text text-xs">{label}</p>
-      <p className="mt-1 truncate text-sm font-semibold text-[#e8f5f1]">{value}</p>
+      <p className="mt-1 truncate text-sm font-semibold text-[#e8f5f1]">{displayMetricValue(value)}</p>
     </div>
   );
 }
@@ -1162,7 +1202,7 @@ function MemoryPreview({ title, content }: { title: string; content: string }) {
     <div className="data-card rounded-md px-3 py-2">
       <h3 className="muted-text text-xs font-semibold uppercase tracking-[0.16em]">{title}</h3>
       <pre className="soft-text mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-5">
-        {content}
+        {cleanMemoryText(content)}
       </pre>
     </div>
   );
