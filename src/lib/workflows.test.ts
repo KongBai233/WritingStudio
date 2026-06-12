@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildSkillPrompt } from "./skills";
 import { createWorkspaceStore } from "./storage";
+import { readAgentConfig, saveAgentConfig } from "./agents";
 import {
   createChapterDraft,
   createChapterPlan,
@@ -1252,6 +1253,179 @@ describe("writing workflows", () => {
       await expect(
         store.readJson(["Novels", novel.slug, "Reviews", "chapter-0001.review.json"]),
       ).rejects.toThrow();
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("persists editable multi-agent defaults in the common vault", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const saved = await saveAgentConfig(store, {
+        writer: {
+          name: "主笔",
+          definition: "只写成熟网文正文，开场直接入戏。",
+          provider: {
+            baseUrl: "https://writer.example.test/v1",
+            apiKeyRef: "TEST_WRITING_KEY",
+            model: "writer-model",
+            temperature: 0.7,
+            maxTokens: 3000,
+          },
+        },
+        reviewer: {
+          name: "审稿",
+          definition: "只指出硬伤、正典冲突和 AI 味。",
+        },
+        optimizer: {
+          name: "优化",
+          definition: "只输出优化后的正文，不解释。",
+        },
+      });
+
+      expect(saved.writer.name).toBe("主笔");
+      await expect(store.readJson(["Common", "agent-config.json"])).resolves.toMatchObject({
+        writer: { modelRole: "writer", name: "主笔" },
+      });
+      await expect(store.readText(["Common", "Agent Config.md"])).resolves.toContain("主笔");
+      await expect(readAgentConfig(store)).resolves.toMatchObject({
+        writer: { definition: "只写成熟网文正文，开场直接入戏。" },
+      });
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("uses the writer agent provider and definition when drafting with a model", async () => {
+    process.env.TEST_WRITING_KEY = "sk-agent-writer";
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return {
+          ok: true,
+          json: async () => ({ choices: [{ message: { content: "Writer agent generated prose." } }] }),
+        };
+      }),
+    );
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Agent Draft Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for agent draft tests.",
+      });
+      await saveAgentConfig(store, {
+        writer: {
+          name: "Writer One",
+          definition: "WRITER_AGENT_DEFINITION: write concrete mature prose only.",
+          provider: {
+            baseUrl: "https://writer.example.test/v1",
+            apiKeyRef: "TEST_WRITING_KEY",
+            model: "writer-agent-model",
+            temperature: 0.6,
+            maxTokens: 1200,
+          },
+        },
+        reviewer: { name: "Reviewer One", definition: "Review only." },
+        optimizer: { name: "Optimizer One", definition: "Optimize only." },
+      });
+
+      await draftWithConfirmedPlan(store, {
+        novelSlug: novel.slug,
+        chapterNumber: 1,
+        goal: "Mara opens the ledger.",
+      });
+
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]).toMatchObject({ model: "writer-agent-model" });
+      expect(JSON.stringify(bodies[0])).toContain("WRITER_AGENT_DEFINITION");
+      await expect(store.readText(["Novels", novel.slug, "Model Calls.jsonl"])).resolves.toContain(
+        "writer-agent-model",
+      );
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("uses optimizer and reviewer agents for optimization and regression review", async () => {
+    process.env.TEST_WRITING_KEY = "sk-agent-multi";
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body));
+        bodies.push(body);
+        const content =
+          body.model === "optimizer-agent-model"
+            ? "Mara folded the sealed letter twice and hid it under the cold lamp."
+            : JSON.stringify({
+                agent: "model-review",
+                score: 91,
+                issues: [],
+                suggestions: ["Keep the reviewer agent threshold."],
+              });
+        return {
+          ok: true,
+          json: async () => ({ choices: [{ message: { content } }] }),
+        };
+      }),
+    );
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Agent Optimize Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for agent optimize tests.",
+      });
+      await saveAgentConfig(store, {
+        writer: { name: "Writer One", definition: "Write only." },
+        reviewer: {
+          name: "Reviewer One",
+          definition: "REVIEWER_AGENT_DEFINITION: score canon and AI flavor.",
+          provider: {
+            baseUrl: "https://reviewer.example.test/v1",
+            apiKeyRef: "TEST_WRITING_KEY",
+            model: "reviewer-agent-model",
+            temperature: 0.1,
+            maxTokens: 900,
+          },
+        },
+        optimizer: {
+          name: "Optimizer One",
+          definition: "OPTIMIZER_AGENT_DEFINITION: output polished prose only.",
+          provider: {
+            baseUrl: "https://optimizer.example.test/v1",
+            apiKeyRef: "TEST_WRITING_KEY",
+            model: "optimizer-agent-model",
+            temperature: 0.4,
+            maxTokens: 1200,
+          },
+        },
+      });
+
+      const optimized = await optimizeChapter(store, {
+        novelSlug: novel.slug,
+        chapterNumber: 1,
+        content: "Mara felt indescribable emotion. Fate began to turn.",
+      });
+
+      expect(optimized.review).toBeDefined();
+      expect(bodies.map((body) => (body as { model: string }).model)).toEqual([
+        "optimizer-agent-model",
+        "reviewer-agent-model",
+      ]);
+      expect(JSON.stringify(bodies[0])).toContain("OPTIMIZER_AGENT_DEFINITION");
+      expect(JSON.stringify(bodies[1])).toContain("REVIEWER_AGENT_DEFINITION");
     } finally {
       await rm(root, { force: true, recursive: true });
     }

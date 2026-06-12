@@ -63,6 +63,24 @@ type ReviewReport = {
   suggestions: string[];
 };
 
+type ProviderConfig = {
+  baseUrl: string;
+  apiKeyRef: string;
+  model: string;
+  temperature: number;
+  maxTokens: number;
+};
+
+type AgentRole = "writer" | "reviewer" | "optimizer";
+
+type AgentDefinition = {
+  name: string;
+  definition: string;
+  provider?: ProviderConfig;
+};
+
+type AgentConfig = Record<AgentRole, AgentDefinition>;
+
 type SelfReviewReport = {
   agent: "author-self-review";
   score: number;
@@ -144,6 +162,30 @@ const defaultProvider = {
   model: "gpt-4.1",
   temperature: 0.8,
   maxTokens: 4000,
+};
+
+const defaultAgentConfig: AgentConfig = {
+  writer: {
+    name: "主笔 Agent",
+    definition:
+      "你是成熟的中文网文主笔。只输出正文，严格服从设定、章节规格、正典账本和参考画像；用具体动作、物件、对话和场景压力推进，不写助手式解释。",
+  },
+  reviewer: {
+    name: "审稿 Agent",
+    definition:
+      "你是严厉的中文网文审稿人。优先检查正典冲突、POV 知识越界、AI 味、节奏断点、人物声纹漂移和章尾钩子；指出硬伤，不写客套话。",
+  },
+  optimizer: {
+    name: "优化 Agent",
+    definition:
+      "你是成熟的中文网文修订编辑。只输出优化后的正文；保留事件和设定，删除抽象解释、空泛升华、机械转折和弱钩子，用更具体的动作与场景压力替代。",
+  },
+};
+
+const agentRoleLabels: Record<AgentRole, string> = {
+  writer: "写",
+  reviewer: "审",
+  optimizer: "优化",
 };
 
 const novelStatusLabel: Record<NovelProject["status"], string> = {
@@ -255,6 +297,7 @@ export function WritingWorkbench() {
   const [canonMustNot, setCanonMustNot] = useState("主角直接读懂古代文字");
   const [useModel, setUseModel] = useState(false);
   const [provider, setProvider] = useState(defaultProvider);
+  const [agentConfig, setAgentConfig] = useState<AgentConfig>(defaultAgentConfig);
   const [skillLibrary, setSkillLibrary] = useState<SkillLibrary | null>(null);
   const [memorySnapshot, setMemorySnapshot] = useState<NovelMemorySnapshot | null>(null);
   const [busy, setBusy] = useState("");
@@ -292,6 +335,11 @@ export function WritingWorkbench() {
       .then((res) => res.json())
       .then((payload: ApiResult<SkillLibrary>) => setSkillLibrary(payload.data || null))
       .catch((error: Error) => addLog("读取技能库失败", error.message));
+
+    fetch("/api/agents")
+      .then((res) => res.json())
+      .then((payload: ApiResult<AgentConfig>) => setAgentConfig(payload.data || defaultAgentConfig))
+      .catch((error: Error) => addLog("读取 Agent 配置失败", error.message));
   }, []);
 
   useEffect(() => {
@@ -421,6 +469,53 @@ export function WritingWorkbench() {
     );
   }
 
+  function activeAgentPayload() {
+    return useModel ? agentConfig : undefined;
+  }
+
+  function updateAgent(role: AgentRole, patch: Partial<AgentDefinition>) {
+    setAgentConfig((current) => ({
+      ...current,
+      [role]: {
+        ...current[role],
+        ...patch,
+      },
+    }));
+  }
+
+  function updateAgentProvider(role: AgentRole, patch: Partial<ProviderConfig>) {
+    setAgentConfig((current) => ({
+      ...current,
+      [role]: {
+        ...current[role],
+        provider: {
+          ...(current[role].provider ?? provider),
+          ...patch,
+        },
+      },
+    }));
+  }
+
+  function inheritMainProvider(role: AgentRole) {
+    setAgentConfig((current) => ({
+      ...current,
+      [role]: {
+        ...current[role],
+        provider: undefined,
+      },
+    }));
+  }
+
+  function saveAgents() {
+    run<AgentConfig>(
+      "保存 Agent 配置",
+      () => postJson("/api/agents", agentConfig),
+      (value) => {
+        setAgentConfig(value);
+      },
+    );
+  }
+
   function csvItems(value: string) {
     return value
       .split(/[,，\n]/)
@@ -485,6 +580,7 @@ export function WritingWorkbench() {
   function draftChapter() {
     if (!activeSlug) return;
     const providerConfig = useModel ? provider : undefined;
+    const agents = activeAgentPayload();
     run<{ content: string }>(
       "生成正文",
       () =>
@@ -494,6 +590,7 @@ export function WritingWorkbench() {
           goal: chapterGoal,
           plan: chapterPlanMarkdown,
           provider: providerConfig,
+          agents,
         }),
       (value) => {
         setDraft(value.content);
@@ -508,6 +605,7 @@ export function WritingWorkbench() {
   function reviewChapter() {
     if (!activeSlug || !draft) return;
     const providerConfig = useModel ? provider : undefined;
+    const agents = activeAgentPayload();
     run<ReviewReport>(
       "多 agent 审稿",
       () =>
@@ -515,6 +613,7 @@ export function WritingWorkbench() {
           novelSlug: activeSlug,
           content: draft,
           provider: providerConfig,
+          agents,
         }),
       (report) => {
         setReviewReport(report);
@@ -526,6 +625,7 @@ export function WritingWorkbench() {
   function selfReviewChapter() {
     if (!activeSlug || !draft) return;
     const providerConfig = useModel ? provider : undefined;
+    const agents = activeAgentPayload();
     run<SelfReviewReport>(
       "作者自我评审",
       () =>
@@ -533,6 +633,7 @@ export function WritingWorkbench() {
           novelSlug: activeSlug,
           content: draft,
           provider: providerConfig,
+          agents,
         }),
       (report) => {
         setSelfReviewReport(report);
@@ -543,6 +644,7 @@ export function WritingWorkbench() {
   function optimizeDraft() {
     if (!activeSlug || !draft) return;
     const providerConfig = useModel ? provider : undefined;
+    const agents = activeAgentPayload();
     run<{ content: string; review?: ReviewReport }>(
       "优化章节",
       () =>
@@ -550,6 +652,7 @@ export function WritingWorkbench() {
           novelSlug: activeSlug,
           content: draft,
           provider: providerConfig,
+          agents,
         }),
       (value) => {
         setDraft(value.content);
@@ -563,6 +666,7 @@ export function WritingWorkbench() {
   function runSerial() {
     if (!activeSlug) return;
     const providerConfig = useModel ? provider : undefined;
+    const agents = activeAgentPayload();
     const chapterCount = Math.min(20, Math.max(1, Math.trunc(serialChapterCount) || 1));
     run<SerialRunResult>(
       "连载生成",
@@ -573,6 +677,7 @@ export function WritingWorkbench() {
           chapterCount,
           goal: chapterGoal,
           provider: providerConfig,
+          agents,
         }),
       (value) => {
         setSerialRun(value);
@@ -591,6 +696,7 @@ export function WritingWorkbench() {
   function reviseDraft() {
     if (!activeSlug || !draft) return;
     const providerConfig = useModel ? provider : undefined;
+    const agents = activeAgentPayload();
     run<{ content: string; review?: ReviewReport }>(
       "修订回归",
       () =>
@@ -598,6 +704,7 @@ export function WritingWorkbench() {
           novelSlug: activeSlug,
           content: draft,
           provider: providerConfig,
+          agents,
         }),
       (value) => {
         setDraft(value.content);
@@ -612,6 +719,8 @@ export function WritingWorkbench() {
             postJson(`/api/chapters/${chapterNumber}/review`, {
               novelSlug: activeSlug,
               content: value.content,
+              provider: providerConfig,
+              agents,
             }),
           (report) => {
             setReviewReport(report);
@@ -1097,6 +1206,29 @@ export function WritingWorkbench() {
             <button className="secondary-button mt-3 w-full" onClick={testProviderConnection} disabled={Boolean(busy)}>
               测试连接
             </button>
+            <div className="mt-3 border-t border-cyan-200/15 pt-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="tool-panel-title text-sm font-semibold">多 Agent 编排</h3>
+                <button className="secondary-button min-h-8 px-2 py-1 text-xs" onClick={saveAgents} disabled={Boolean(busy)}>
+                  保存 Agent
+                </button>
+              </div>
+              <div className="grid gap-2 xl:grid-cols-3">
+                {(["writer", "reviewer", "optimizer"] as const).map((role) => (
+                  <AgentEditor
+                    key={role}
+                    role={role}
+                    agent={agentConfig[role]}
+                    onChange={(patch) => updateAgent(role, patch)}
+                    onProviderChange={(patch) => updateAgentProvider(role, patch)}
+                    onInherit={() => inheritMainProvider(role)}
+                  />
+                ))}
+              </div>
+              <p className="muted-text mt-2 text-xs leading-5">
+                写、审、优化可使用不同 OpenAI 兼容 API；未单独填写时继承上方主模型。写和优化要用同一个模型时，给两者填相同配置即可。
+              </p>
+            </div>
           </ToolPanel>
 
           <section className="tool-panel">
@@ -1349,6 +1481,86 @@ function ReviewList({ title, items, empty }: { title: string; items: string[]; e
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function AgentEditor({
+  role,
+  agent,
+  onChange,
+  onProviderChange,
+  onInherit,
+}: {
+  role: AgentRole;
+  agent: AgentDefinition;
+  onChange: (patch: Partial<AgentDefinition>) => void;
+  onProviderChange: (patch: Partial<ProviderConfig>) => void;
+  onInherit: () => void;
+}) {
+  const provider = agent.provider;
+  return (
+    <div className="data-card rounded-md px-3 py-2">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-[#e8f5f1]">{agentRoleLabels[role]} Agent</p>
+        <button type="button" className="secondary-button min-h-8 px-2 py-1 text-xs" onClick={onInherit}>
+          继承主模型
+        </button>
+      </div>
+      <input
+        className="input"
+        value={agent.name}
+        onChange={(event) => onChange({ name: event.target.value })}
+        aria-label={`${agentRoleLabels[role]} Agent 名称`}
+      />
+      <textarea
+        className="textarea mt-2 h-28 text-xs leading-5"
+        value={agent.definition}
+        onChange={(event) => onChange({ definition: event.target.value })}
+        aria-label={`${agentRoleLabels[role]} Agent 定义词`}
+      />
+      <div className="mt-2 grid gap-2">
+        <input
+          className="input"
+          value={provider?.baseUrl ?? ""}
+          onChange={(event) => onProviderChange({ baseUrl: event.target.value })}
+          placeholder="独立 baseUrl"
+          aria-label={`${agentRoleLabels[role]} Agent baseUrl`}
+        />
+        <input
+          className="input"
+          value={provider?.model ?? ""}
+          onChange={(event) => onProviderChange({ model: event.target.value })}
+          placeholder="独立模型名"
+          aria-label={`${agentRoleLabels[role]} Agent 模型`}
+        />
+        <div className="grid gap-2 sm:grid-cols-[1fr_80px_92px]">
+          <input
+            className="input"
+            value={provider?.apiKeyRef ?? ""}
+            onChange={(event) => onProviderChange({ apiKeyRef: event.target.value })}
+            placeholder="API key 环境变量"
+            aria-label={`${agentRoleLabels[role]} Agent API key 环境变量`}
+          />
+          <input
+            className="input"
+            type="number"
+            step="0.1"
+            value={provider?.temperature ?? ""}
+            onChange={(event) => onProviderChange({ temperature: Number(event.target.value) })}
+            placeholder="温度"
+            aria-label={`${agentRoleLabels[role]} Agent temperature`}
+          />
+          <input
+            className="input"
+            type="number"
+            value={provider?.maxTokens ?? ""}
+            onChange={(event) => onProviderChange({ maxTokens: Number(event.target.value) })}
+            placeholder="Tokens"
+            aria-label={`${agentRoleLabels[role]} Agent maxTokens`}
+          />
+        </div>
+      </div>
     </div>
   );
 }

@@ -187,4 +187,45 @@ describe("api error handling", () => {
     expect(JSON.stringify(payload)).not.toContain("hidden content");
     expect(fetchMock).toHaveBeenCalledOnce();
   });
+
+  it("reads and saves editable agent configuration through the route", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    process.env.WRITING_VAULT_ROOT = root;
+
+    try {
+      const { GET, POST } = await import("../app/api/agents/route");
+      const initial = await GET();
+      const initialPayload = await initial.json();
+
+      expect(initial.status).toBe(200);
+      expect(initialPayload.data.writer.definition).toContain("中文网文主笔");
+
+      const response = await POST(
+        new Request("http://localhost/api/agents", {
+          method: "POST",
+          body: JSON.stringify({
+            writer: { name: "写手 A", definition: "写手 A 定义词" },
+            reviewer: { name: "审稿 B", definition: "审稿 B 定义词" },
+            optimizer: { name: "优化 C", definition: "优化 C 定义词" },
+          }),
+        }),
+      );
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.data).toMatchObject({
+        writer: { modelRole: "writer", name: "写手 A" },
+        reviewer: { modelRole: "reviewer", name: "审稿 B" },
+        optimizer: { modelRole: "optimizer", name: "优化 C" },
+      });
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
 });

@@ -20,6 +20,7 @@ import {
 } from "./schemas";
 import { mergeReviewReports, type AgentReview, type MergedReviewReport, type ReviewIssue } from "./review";
 import { callOpenAICompatible, redactProviderConfig, resolveProviderConfig, type ResolvedProviderConfig } from "./model";
+import { resolveAgentRuntime, type AgentRuntime } from "./agents";
 import { createWorkspaceStore } from "./storage";
 import { buildSkillPrompt } from "./skills";
 
@@ -846,6 +847,15 @@ function redactModelErrorMessage(error: unknown, config: ResolvedProviderConfig)
     .replace(config.apiKey, "***");
 }
 
+function renderAgentDefinition(agent: AgentRuntime) {
+  return [
+    `Agent role: ${agent.role}`,
+    `Agent name: ${agent.name}`,
+    "Agent definition:",
+    agent.definition,
+  ].join("\n");
+}
+
 async function findCanonViolations(store: WorkspaceStore, novelSlug: string, content: string) {
   const facts = await readCanonFacts(store, novelSlug);
   return facts.flatMap((entry) =>
@@ -991,14 +1001,15 @@ export async function optimizeChapter(store: WorkspaceStore, input: unknown): Pr
   const data = ChapterActionSchema.parse(input);
   const project = await readProject(store, data.novelSlug);
   const selfReview = await readChapterSelfReview(store, data.novelSlug, data.chapterNumber);
-  const optimizedResult = data.provider
+  const optimizerAgent = await resolveAgentRuntime(store, "optimizer", data.agents, data.provider);
+  const optimizedResult = optimizerAgent.provider
     ? {
         optimized: await callChapterModelWithLog(
           store,
           data.novelSlug,
           data.chapterNumber,
           "chapter-optimization",
-          resolveProviderConfig(data.provider),
+          resolveProviderConfig(optimizerAgent.provider),
           [
             {
               role: "system",
@@ -1007,6 +1018,8 @@ export async function optimizeChapter(store: WorkspaceStore, input: unknown): Pr
                 "Preserve canon, POV knowledge boundaries, character voice, and chapter events.",
                 "Remove AI-flavored explanation, abstract emotion, flat summaries, and weak chapter tails.",
                 "Do not add Markdown headings, notes, or explanations.",
+                "",
+                renderAgentDefinition(optimizerAgent),
                 "",
                 await buildSkillPrompt(store),
                 "",
@@ -1048,6 +1061,7 @@ export async function optimizeChapter(store: WorkspaceStore, input: unknown): Pr
     novelSlug: data.novelSlug,
     chapterNumber: data.chapterNumber,
     content: optimizedResult.optimized,
+    agents: data.agents,
   });
   return { novelSlug: data.novelSlug, chapterNumber: data.chapterNumber, content, review };
 }
@@ -1704,6 +1718,7 @@ export async function createChapterDraft(store: WorkspaceStore, input: unknown):
   await assertPreviousChapterAccepted(store, data.novelSlug, data.chapterNumber);
   await assertConfirmedChapterPlan(store, data);
   const project = await readProject(store, data.novelSlug);
+  const writerAgent = await resolveAgentRuntime(store, "writer", data.agents, data.provider);
   const skillPrompt = await buildSkillPrompt(store);
   const learningMemoryContext = await buildLearningMemoryContext(store, data.novelSlug);
   const canonContext = await buildCanonContext(store, data.novelSlug);
@@ -1717,6 +1732,8 @@ export async function createChapterDraft(store: WorkspaceStore, input: unknown):
         "严格服从设定和章节规划。",
         "禁止解释写作意图，禁止出现“本章目标”“以下是”“总而言之”等助手式表达。",
         "用具体动作、物件、对话和场景压力推进剧情。",
+        "",
+        renderAgentDefinition(writerAgent),
         "",
         skillPrompt,
         "",
@@ -1741,12 +1758,12 @@ export async function createChapterDraft(store: WorkspaceStore, input: unknown):
       ].join("\n\n"),
     },
   ];
-  const content = data.provider
+  const content = writerAgent.provider
     ? await callDraftModelWithLog(
         store,
         data.novelSlug,
         data.chapterNumber,
-        resolveProviderConfig(data.provider),
+        resolveProviderConfig(writerAgent.provider),
         providerMessages,
       )
     : [
@@ -1788,6 +1805,7 @@ export async function runChapterReview(
   input: unknown,
 ): Promise<MergedReviewReport> {
   const data = ChapterActionSchema.parse(input);
+  const reviewerAgent = await resolveAgentRuntime(store, "reviewer", data.agents, data.provider);
   const antiAiMatches = detectAntiAiPatterns(data.content);
   const concreteDensityIssue = detectConcreteDensityIssue(data.content);
   const antiAiIssues = antiAiMatches.map((match) => ({
@@ -1862,12 +1880,13 @@ export async function runChapterReview(
       "End on an unresolved object, danger beat, information reversal, or sharper unpaid promise.",
     ];
   }
-  if (data.provider) {
+  if (reviewerAgent.provider) {
     agents.push(
       await runModelReviewAgent(
         store,
         data,
-        resolveProviderConfig(data.provider),
+        reviewerAgent,
+        resolveProviderConfig(reviewerAgent.provider),
       ),
     );
   }
@@ -1926,6 +1945,7 @@ async function readChapterSelfReview(store: WorkspaceStore, novelSlug: string, c
 export async function runChapterSelfReview(store: WorkspaceStore, input: unknown): Promise<ChapterSelfReview> {
   const data = ChapterActionSchema.parse(input);
   const project = await readProject(store, data.novelSlug);
+  const reviewerAgent = await resolveAgentRuntime(store, "reviewer", data.agents, data.provider);
   const baseReview: ChapterSelfReview = {
     novelSlug: data.novelSlug,
     chapterNumber: data.chapterNumber,
@@ -1946,14 +1966,14 @@ export async function runChapterSelfReview(store: WorkspaceStore, input: unknown
     ],
     createdAt: new Date().toISOString(),
   };
-  const report = data.provider
+  const report = reviewerAgent.provider
     ? normalizeSelfReview(
         await callChapterModelWithLog(
           store,
           data.novelSlug,
           data.chapterNumber,
           "chapter-self-review",
-          resolveProviderConfig(data.provider),
+          resolveProviderConfig(reviewerAgent.provider),
           [
             {
               role: "system",
@@ -1962,6 +1982,8 @@ export async function runChapterSelfReview(store: WorkspaceStore, input: unknown
                 "Evaluate the chapter as a mature Chinese web novel author before formal multi-agent review.",
                 "Fields: score, strengths, risks, improvements. Arrays must contain concise strings.",
                 "Do not rewrite the chapter. Do not expose hidden chain-of-thought.",
+                "",
+                renderAgentDefinition(reviewerAgent),
                 "",
                 await buildSkillPrompt(store),
                 "",
@@ -2012,6 +2034,7 @@ export async function runChapterSelfReview(store: WorkspaceStore, input: unknown
 async function runModelReviewAgent(
   store: WorkspaceStore,
   data: { novelSlug: string; chapterNumber: number; content: string },
+  agent: AgentRuntime,
   config: ResolvedProviderConfig,
 ): Promise<AgentReview> {
   const project = await readProject(store, data.novelSlug);
@@ -2030,6 +2053,8 @@ async function runModelReviewAgent(
           "不要替作者写正文；只给评分、问题和建议。",
           "JSON 字段：agent, score, issues, suggestions。",
           "issues 是数组，每项包含 severity(P0/P1/P2) 和 message；suggestions 是字符串数组。",
+          "",
+          renderAgentDefinition(agent),
         ].join("\n"),
       },
       {
@@ -2173,18 +2198,19 @@ export async function completeNovel(store: WorkspaceStore, input: unknown): Prom
 export async function reviseChapter(store: WorkspaceStore, input: unknown): Promise<ChapterDraft> {
   const data = ChapterActionSchema.parse(input);
   const project = await readProject(store, data.novelSlug);
+  const optimizerAgent = await resolveAgentRuntime(store, "optimizer", data.agents, data.provider);
   const priorReview = await readChapterReview(store, data.novelSlug, data.chapterNumber);
   const requiredFixes = priorReview?.requiredFixes.slice(0, 8) ?? [];
   const suggestions = priorReview?.suggestions.slice(0, 6) ?? [];
   const antiAiRevision = reviseAntiAiPatterns(data.content);
   const fallbackRevision = reviseQualityIssues(antiAiRevision.revised);
-  const revisedProse = data.provider
+  const revisedProse = optimizerAgent.provider
     ? await callChapterModelWithLog(
         store,
         data.novelSlug,
         data.chapterNumber,
         "chapter-revision",
-        resolveProviderConfig(data.provider),
+        resolveProviderConfig(optimizerAgent.provider),
         [
           {
             role: "system",
@@ -2193,6 +2219,8 @@ export async function reviseChapter(store: WorkspaceStore, input: unknown): Prom
               "严格服从 Canon，不得改写已确认设定，不得泄露 POV 不知道的信息。",
               "逐条解决上轮审稿必修项，保留可见动作、场景压力、人物声纹和章尾钩子。",
               "禁止解释写作意图，禁止出现助手式总结、修订说明、项目符号或 Markdown 标题。",
+              "",
+              renderAgentDefinition(optimizerAgent),
               "",
               await buildSkillPrompt(store),
               "",
@@ -2248,6 +2276,7 @@ export async function reviseChapter(store: WorkspaceStore, input: unknown): Prom
     novelSlug: data.novelSlug,
     chapterNumber: data.chapterNumber,
     content: revisedProse,
+    agents: data.agents,
   });
   return { novelSlug: data.novelSlug, chapterNumber: data.chapterNumber, content, review };
 }
@@ -2304,6 +2333,7 @@ export async function runSerialChapters(store: WorkspaceStore, input: unknown): 
       goal: chapterGoal,
       plan: plan.markdown,
       provider: data.provider,
+      agents: data.agents,
     });
     const serialContent = [
       draft.content,
@@ -2318,12 +2348,14 @@ export async function runSerialChapters(store: WorkspaceStore, input: unknown): 
       chapterNumber,
       content: draft.content,
       provider: data.provider,
+      agents: data.agents,
     });
     const review = await runChapterReview(store, {
       novelSlug: data.novelSlug,
       chapterNumber,
       content: draft.content,
       provider: data.provider,
+      agents: data.agents,
     });
     await autoAcceptSerialChapter(store, data.novelSlug, chapterNumber, review);
     chapters.push({

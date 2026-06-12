@@ -25,6 +25,22 @@ export const ProviderConfigSchema = z.object({
   maxTokens: z.number().int().min(256).max(128000).default(4000),
 });
 
+export const AgentRoleSchema = z.enum(["writer", "reviewer", "optimizer"]);
+
+export const AgentDefinitionSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  definition: z.string().trim().min(1).max(4000),
+  provider: ProviderConfigSchema.optional(),
+});
+
+export const AgentConfigSchema = z.object({
+  writer: AgentDefinitionSchema,
+  reviewer: AgentDefinitionSchema,
+  optimizer: AgentDefinitionSchema,
+});
+
+export const AgentOverridesSchema = AgentConfigSchema.partial();
+
 export const ReferenceImportSchema = z.object({
   novelSlug: z.string().trim().min(1),
   kind: z.enum(["LOCAL_FILE", "LEGAL_URL"]),
@@ -50,6 +66,7 @@ export const ChapterPlanInputSchema = z.object({
 export const ChapterDraftInputSchema = ChapterPlanInputSchema.extend({
   plan: z.string().trim().min(1),
   provider: ProviderConfigSchema.optional(),
+  agents: AgentOverridesSchema.optional(),
 });
 
 export const ChapterPlanConfirmInputSchema = ChapterPlanInputSchema.extend({
@@ -61,6 +78,7 @@ export const ChapterActionSchema = z.object({
   chapterNumber: z.coerce.number().int().min(1),
   content: z.string().trim().min(1),
   provider: ProviderConfigSchema.optional(),
+  agents: AgentOverridesSchema.optional(),
 });
 
 export const SerialChaptersInputSchema = z.object({
@@ -69,6 +87,7 @@ export const SerialChaptersInputSchema = z.object({
   chapterCount: z.coerce.number().int().min(1).max(20).default(1),
   goal: z.string().trim().min(1).max(1000),
   provider: ProviderConfigSchema.optional(),
+  agents: AgentOverridesSchema.optional(),
 });
 
 export const ChapterAcceptSchema = z.object({
@@ -98,3 +117,5 @@ export const CanonFactInputSchema = z.object({
 export type CreateNovelInput = z.infer<typeof CreateNovelSchema>;
 export type NovelProject = z.infer<typeof NovelProjectSchema>;
 export type ProviderConfigInput = z.infer<typeof ProviderConfigSchema>;
+export type AgentConfigInput = z.infer<typeof AgentConfigSchema>;
+export type AgentRole = z.infer<typeof AgentRoleSchema>;
