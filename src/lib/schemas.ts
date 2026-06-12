@@ -25,6 +25,15 @@ export const ProviderConfigSchema = z.object({
   maxTokens: z.number().int().min(256).max(128000).default(4000),
 });
 
+export const WorkbenchConfigSchema = z.object({
+  useModel: z.boolean().default(false),
+});
+
+export const AppConfigSchema = z.object({
+  provider: ProviderConfigSchema,
+  workbench: WorkbenchConfigSchema,
+});
+
 export const AgentRoleSchema = z.enum(["writer", "reviewer", "optimizer"]);
 
 export const AgentDefinitionSchema = z.object({
@@ -117,5 +126,7 @@ export const CanonFactInputSchema = z.object({
 export type CreateNovelInput = z.infer<typeof CreateNovelSchema>;
 export type NovelProject = z.infer<typeof NovelProjectSchema>;
 export type ProviderConfigInput = z.infer<typeof ProviderConfigSchema>;
+export type WorkbenchConfigInput = z.infer<typeof WorkbenchConfigSchema>;
+export type AppConfigInput = z.infer<typeof AppConfigSchema>;
 export type AgentConfigInput = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = z.infer<typeof AgentRoleSchema>;

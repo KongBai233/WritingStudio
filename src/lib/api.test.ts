@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -228,4 +228,60 @@ describe("api error handling", () => {
       await rm(root, { force: true, recursive: true });
     }
   });
+
+  it("reads and saves workbench provider configuration through the route", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    process.env.WRITING_VAULT_ROOT = root;
+
+    try {
+      const { GET, POST } = await import("../app/api/config/route");
+      const initial = await GET();
+      const initialPayload = await initial.json();
+
+      expect(initial.status).toBe(200);
+      expect(initialPayload.data).toMatchObject({
+        provider: { baseUrl: "https://api.openai.com/v1", apiKeyRef: "OPENAI_API_KEY" },
+        workbench: { useModel: false },
+      });
+
+      const response = await POST(
+        new Request("http://localhost/api/config", {
+          method: "POST",
+          body: JSON.stringify({
+            provider: {
+              baseUrl: "https://llm.example.test/v1",
+              apiKeyRef: "TEST_WRITING_KEY",
+              model: "saved-model",
+              temperature: 0.4,
+              maxTokens: 2400,
+            },
+            workbench: {
+              useModel: true,
+            },
+          }),
+        }),
+      );
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.data).toMatchObject({
+        provider: { model: "saved-model" },
+        workbench: { useModel: true },
+      });
+      await expect(storeFile(root, ["Common", "provider-config.json"])).resolves.toContain("saved-model");
+      await expect(storeFile(root, ["Common", "workbench-config.json"])).resolves.toContain('"useModel": true');
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
 });
+
+async function storeFile(root: string, parts: string[]) {
+  return readFile(join(root, ...parts), "utf8");
+}

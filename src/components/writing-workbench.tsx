@@ -113,6 +113,15 @@ type ProviderConnectionTestResult = {
   durationMs: number;
 };
 
+type WorkbenchConfig = {
+  useModel: boolean;
+};
+
+type AppConfig = {
+  provider: ProviderConfig;
+  workbench: WorkbenchConfig;
+};
+
 type MemoryCanonFact = {
   chapter?: number;
   fact?: string;
@@ -336,6 +345,15 @@ export function WritingWorkbench() {
       .then((payload: ApiResult<SkillLibrary>) => setSkillLibrary(payload.data || null))
       .catch((error: Error) => addLog("读取技能库失败", error.message));
 
+    fetch("/api/config")
+      .then((res) => res.json())
+      .then((payload: ApiResult<AppConfig>) => {
+        if (!payload.data) return;
+        setProvider(payload.data.provider);
+        setUseModel(payload.data.workbench.useModel);
+      })
+      .catch((error: Error) => addLog("读取页面配置失败", error.message));
+
     fetch("/api/agents")
       .then((res) => res.json())
       .then((payload: ApiResult<AgentConfig>) => setAgentConfig(payload.data || defaultAgentConfig))
@@ -465,6 +483,21 @@ export function WritingWorkbench() {
       () => postJson("/api/model/test", provider),
       (result) => {
         addLog("模型连接", `${result.model} · ${result.durationMs}ms · OK`);
+      },
+    );
+  }
+
+  function saveWorkbenchConfig() {
+    run<AppConfig>(
+      "保存模型配置",
+      () =>
+        postJson("/api/config", {
+          provider,
+          workbench: { useModel },
+        }),
+      (value) => {
+        setProvider(value.provider);
+        setUseModel(value.workbench.useModel);
       },
     );
   }
@@ -1203,9 +1236,14 @@ export function WritingWorkbench() {
             <p className="muted-text mt-2 text-xs leading-5">
               真实 API key 只放在本机 `.env.local`，这里填写环境变量名，避免把密钥写入页面状态或 Obsidian。
             </p>
-            <button className="secondary-button mt-3 w-full" onClick={testProviderConnection} disabled={Boolean(busy)}>
-              测试连接
-            </button>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <button className="secondary-button" onClick={testProviderConnection} disabled={Boolean(busy)}>
+                测试连接
+              </button>
+              <button className="secondary-button" onClick={saveWorkbenchConfig} disabled={Boolean(busy)}>
+                保存模型配置
+              </button>
+            </div>
             <div className="mt-3 border-t border-cyan-200/15 pt-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="tool-panel-title text-sm font-semibold">多 Agent 编排</h3>
