@@ -132,6 +132,29 @@ const defaultProvider = {
   maxTokens: 4000,
 };
 
+const novelStatusLabel: Record<NovelProject["status"], string> = {
+  PLANNING: "规划",
+  DRAFTING: "起草",
+  REVIEWING: "审稿",
+  COMPLETE: "完本",
+};
+
+function cleanProjectText(value: string, fallback: string) {
+  const text = value.trim();
+  if (!text) return fallback;
+  const questionMarks = (text.match(/\?/g) || []).length;
+  if (/^\?+$/.test(text) || questionMarks / text.length > 0.35) return fallback;
+  return text.replace(/\?{2,}/g, fallback);
+}
+
+function projectTitle(novel: NovelProject) {
+  return cleanProjectText(novel.title, "未命名作品");
+}
+
+function projectGenre(novel: NovelProject) {
+  return cleanProjectText(novel.genre, "未设题材");
+}
+
 async function postJson<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
     method: "POST",
@@ -179,6 +202,7 @@ export function WritingWorkbench() {
   const [memorySnapshot, setMemorySnapshot] = useState<NovelMemorySnapshot | null>(null);
   const [busy, setBusy] = useState("");
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [novelsLoaded, setNovelsLoaded] = useState(false);
 
   const activeSlug = activeNovel?.slug;
   const isComplete = activeNovel?.status === "COMPLETE";
@@ -203,6 +227,7 @@ export function WritingWorkbench() {
         const list = payload.data || [];
         setNovels(list);
         setActiveNovel(list[0] || null);
+        setNovelsLoaded(true);
       })
       .catch((error: Error) => addLog("读取作品失败", error.message));
 
@@ -586,29 +611,51 @@ export function WritingWorkbench() {
                 创建
               </button>
             </form>
-            <div className="mt-4 space-y-2">
-              {novels.map((novel) => (
-                <button
-                  key={novel.slug}
-                  className={`w-full rounded-md border px-3 py-2 text-left text-sm ${
-                    activeSlug === novel.slug
-                      ? "border-cyan-200/60 bg-cyan-200/12 text-cyan-50 shadow-[0_0_22px_rgba(125,252,226,0.12)]"
-                      : "border-cyan-200/15 bg-[#061217]/70 text-[#dcefeb]"
-                  }`}
-                  onClick={() => {
-                    setActiveNovel(novel);
-                    setMemorySnapshot(null);
-                    setChapterPlanMarkdown("");
-                    setConfirmedChapterPlanMarkdown("");
-                    setDraft("");
-                    setReviewReport(null);
-                    setAcceptedChapter(null);
-                  }}
-                >
-                  <span className="block font-medium">{novel.title}</span>
-                  <span className="muted-text text-xs">{novel.genre} · {novel.status}</span>
-                </button>
-              ))}
+            <div className="mt-4">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="muted-text text-xs font-semibold uppercase tracking-[0.16em]">作品库</p>
+                <span className="rounded border border-cyan-200/15 bg-cyan-200/8 px-2 py-0.5 text-xs text-cyan-50">
+                  {novelsLoaded ? novels.length : "..."}
+                </span>
+              </div>
+              <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                {novels.map((novel) => {
+                  const selected = activeSlug === novel.slug;
+                  return (
+                    <button
+                      key={novel.slug}
+                      className={`group relative w-full overflow-hidden rounded-md border px-3 py-3 text-left text-sm transition ${
+                        selected
+                          ? "border-cyan-200/70 bg-cyan-200/14 text-cyan-50 shadow-[0_0_24px_rgba(125,252,226,0.14)]"
+                          : "border-cyan-200/15 bg-[#061217]/70 text-[#dcefeb] hover:border-cyan-200/40 hover:bg-cyan-200/8"
+                      }`}
+                      onClick={() => {
+                        setActiveNovel(novel);
+                        setMemorySnapshot(null);
+                        setChapterPlanMarkdown("");
+                        setConfirmedChapterPlanMarkdown("");
+                        setDraft("");
+                        setReviewReport(null);
+                        setAcceptedChapter(null);
+                      }}
+                    >
+                      <span
+                        className={`absolute inset-y-2 left-0 w-0.5 rounded-full ${
+                          selected ? "bg-cyan-200" : "bg-transparent group-hover:bg-cyan-200/40"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <span className="block truncate font-semibold">{projectTitle(novel)}</span>
+                      <span className="mt-1 flex items-center justify-between gap-2">
+                        <span className="muted-text truncate text-xs">{projectGenre(novel)}</span>
+                        <span className="rounded border border-cyan-200/15 bg-[#041016] px-2 py-0.5 text-[11px] text-cyan-100/80">
+                          {novelStatusLabel[novel.status]}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </section>
         </aside>
