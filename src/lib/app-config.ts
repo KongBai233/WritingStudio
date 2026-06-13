@@ -28,13 +28,22 @@ export async function readAppConfig(store: WorkspaceStore): Promise<AppConfigInp
 }
 
 export async function saveAppConfig(store: WorkspaceStore, input: unknown): Promise<AppConfigInput> {
-  const config = AppConfigSchema.parse(input);
+  const config = stripDirectApiKey(AppConfigSchema.parse(input));
   await Promise.all([
     store.writeJson(["Common", "provider-config.json"], config.provider),
     store.writeJson(["Common", "workbench-config.json"], config.workbench),
   ]);
   await store.writeText(["Common", "Workbench Config.md"], renderWorkbenchConfigMarkdown(config));
   return config;
+}
+
+function stripDirectApiKey(config: AppConfigInput): AppConfigInput {
+  const provider = { ...config.provider };
+  delete provider.apiKey;
+  return {
+    ...config,
+    provider,
+  };
 }
 
 async function readProviderConfig(store: WorkspaceStore): Promise<ProviderConfigInput> {

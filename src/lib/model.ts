@@ -9,7 +9,7 @@ export function resolveProviderConfig(
   env: Record<string, string | undefined> = process.env,
 ): ResolvedProviderConfig {
   const config = ProviderConfigSchema.parse(input);
-  const apiKey = env[config.apiKeyRef];
+  const apiKey = config.apiKey || env[config.apiKeyRef];
 
   if (!apiKey) {
     throw new Error(`Missing API key env var: ${config.apiKeyRef}`);

@@ -281,6 +281,46 @@ describe("api error handling", () => {
     }
   });
 
+  it("does not persist direct API keys when saving workbench provider configuration", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    process.env.WRITING_VAULT_ROOT = root;
+
+    try {
+      const { POST } = await import("../app/api/config/route");
+      const response = await POST(
+        new Request("http://localhost/api/config", {
+          method: "POST",
+          body: JSON.stringify({
+            provider: {
+              baseUrl: "https://llm.example.test/v1",
+              apiKeyRef: "OPENAI_API_KEY",
+              apiKey: "sk-never-persist-this",
+              model: "saved-model",
+              temperature: 0.4,
+              maxTokens: 2400,
+            },
+            workbench: { useModel: true },
+          }),
+        }),
+      );
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(JSON.stringify(payload)).not.toContain("sk-never-persist-this");
+      await expect(storeFile(root, ["Common", "provider-config.json"])).resolves.not.toContain(
+        "sk-never-persist-this",
+      );
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   it("imports an outline through the route", async () => {
     const root = await mkdtemp(join(tmpdir(), "writing-api-"));
     const previousVaultRoot = process.env.WRITING_VAULT_ROOT;

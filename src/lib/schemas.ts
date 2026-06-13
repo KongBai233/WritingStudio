@@ -20,6 +20,7 @@ export const NovelProjectSchema = CreateNovelSchema.extend({
 export const ProviderConfigSchema = z.object({
   baseUrl: z.string().url(),
   apiKeyRef: z.string().regex(/^[A-Z0-9_]+$/),
+  apiKey: z.string().trim().min(1).optional(),
   model: z.string().trim().min(1),
   temperature: z.number().min(0).max(2).default(0.8),
   maxTokens: z.number().int().min(256).max(128000).default(4000),

@@ -55,15 +55,25 @@ export async function readAgentConfig(store: WorkspaceStore): Promise<AgentConfi
 export async function saveAgentConfig(store: WorkspaceStore, input: unknown): Promise<PersistedAgentConfig> {
   const config = mergeAgentConfig(AgentConfigSchema.parse(input));
   const persisted: PersistedAgentConfig = {
-    writer: { modelRole: "writer", ...config.writer },
-    reviewer: { modelRole: "reviewer", ...config.reviewer },
-    optimizer: { modelRole: "optimizer", ...config.optimizer },
+    writer: { modelRole: "writer", ...stripDirectProviderKey(config.writer) },
+    reviewer: { modelRole: "reviewer", ...stripDirectProviderKey(config.reviewer) },
+    optimizer: { modelRole: "optimizer", ...stripDirectProviderKey(config.optimizer) },
   };
 
   await store.writeJson(["Common", "agent-config.json"], persisted);
   await store.writeText(["Common", "Agent Config.md"], renderAgentConfigMarkdown(persisted));
 
   return persisted;
+}
+
+function stripDirectProviderKey(agent: AgentConfigInput[AgentRole]): AgentConfigInput[AgentRole] {
+  if (!agent.provider) return agent;
+  const provider = { ...agent.provider };
+  delete provider.apiKey;
+  return {
+    ...agent,
+    provider,
+  };
 }
 
 export async function resolveAgentRuntime(

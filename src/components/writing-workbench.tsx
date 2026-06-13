@@ -79,6 +79,7 @@ type ReviewReport = {
 type ProviderConfig = {
   baseUrl: string;
   apiKeyRef: string;
+  apiKey?: string;
   model: string;
   temperature: number;
   maxTokens: number;
@@ -178,7 +179,7 @@ const defaultNovel = {
   logline: "边城刀客寻找失踪宗门账本。",
 };
 
-const defaultProvider = {
+const defaultProvider: ProviderConfig = {
   baseUrl: "https://api.openai.com/v1",
   apiKeyRef: "OPENAI_API_KEY",
   model: "gpt-4.1",
@@ -543,7 +544,7 @@ export function WritingWorkbench() {
       "保存模型配置",
       () =>
         postJson("/api/config", {
-          provider,
+          provider: persistedProviderConfig(provider),
           workbench: { useModel },
         }),
       (value) => {
@@ -551,6 +552,21 @@ export function WritingWorkbench() {
         setUseModel(value.workbench.useModel);
       },
     );
+  }
+
+  function persistedProviderConfig(config: ProviderConfig): ProviderConfig {
+    const safeConfig = { ...config };
+    delete safeConfig.apiKey;
+    return safeConfig;
+  }
+
+  function updateProviderCredential(value: string) {
+    const credential = value.trim();
+    if (/^sk-[A-Za-z0-9_\-]+/.test(credential)) {
+      setProvider({ ...provider, apiKey: credential });
+      return;
+    }
+    setProvider({ ...provider, apiKeyRef: credential || "OPENAI_API_KEY", apiKey: undefined });
   }
 
   function activeAgentPayload() {
@@ -580,6 +596,15 @@ export function WritingWorkbench() {
     }));
   }
 
+  function updateAgentProviderCredential(role: AgentRole, value: string) {
+    const credential = value.trim();
+    if (/^sk-[A-Za-z0-9_\-]+/.test(credential)) {
+      updateAgentProvider(role, { apiKey: credential });
+      return;
+    }
+    updateAgentProvider(role, { apiKeyRef: credential || "OPENAI_API_KEY", apiKey: undefined });
+  }
+
   function inheritMainProvider(role: AgentRole) {
     setAgentConfig((current) => ({
       ...current,
@@ -593,11 +618,27 @@ export function WritingWorkbench() {
   function saveAgents() {
     run<AgentConfig>(
       "保存 Agent 配置",
-      () => postJson("/api/agents", agentConfig),
+      () => postJson("/api/agents", safeAgentConfig(agentConfig)),
       (value) => {
         setAgentConfig(value);
       },
     );
+  }
+
+  function safeAgentConfig(config: AgentConfig): AgentConfig {
+    return {
+      writer: stripAgentProviderKey(config.writer),
+      reviewer: stripAgentProviderKey(config.reviewer),
+      optimizer: stripAgentProviderKey(config.optimizer),
+    };
+  }
+
+  function stripAgentProviderKey(agent: AgentDefinition): AgentDefinition {
+    if (!agent.provider) return agent;
+    return {
+      ...agent,
+      provider: persistedProviderConfig(agent.provider),
+    };
   }
 
   function csvItems(value: string) {
@@ -1341,9 +1382,9 @@ export function WritingWorkbench() {
               />
               <input
                 className="input"
-                value={provider.apiKeyRef}
-                onChange={(event) => setProvider({ ...provider, apiKeyRef: event.target.value })}
-                aria-label="API key 环境变量名"
+                value={provider.apiKey ?? provider.apiKeyRef}
+                onChange={(event) => updateProviderCredential(event.target.value)}
+                aria-label="API key 或环境变量名"
               />
               <input
                 className="input"
@@ -1362,7 +1403,7 @@ export function WritingWorkbench() {
               />
             </div>
             <p className="muted-text mt-2 text-xs leading-5">
-              真实 API key 只放在本机 `.env.local`，这里填写环境变量名，避免把密钥写入页面状态或 Obsidian。
+              推荐填写 `.env.local` 里的环境变量名；也可临时粘贴 sk- 开头的真实 key 测试连接，保存配置时不会写入文件。
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <button className="secondary-button" onClick={testProviderConnection} disabled={Boolean(busy)}>
@@ -1387,6 +1428,7 @@ export function WritingWorkbench() {
                     agent={agentConfig[role]}
                     onChange={(patch) => updateAgent(role, patch)}
                     onProviderChange={(patch) => updateAgentProvider(role, patch)}
+                    onCredentialChange={(value) => updateAgentProviderCredential(role, value)}
                     onInherit={() => inheritMainProvider(role)}
                   />
                 ))}
@@ -1656,12 +1698,14 @@ function AgentEditor({
   agent,
   onChange,
   onProviderChange,
+  onCredentialChange,
   onInherit,
 }: {
   role: AgentRole;
   agent: AgentDefinition;
   onChange: (patch: Partial<AgentDefinition>) => void;
   onProviderChange: (patch: Partial<ProviderConfig>) => void;
+  onCredentialChange: (value: string) => void;
   onInherit: () => void;
 }) {
   const provider = agent.provider;
@@ -1703,10 +1747,10 @@ function AgentEditor({
         <div className="grid gap-2 sm:grid-cols-[1fr_80px_92px]">
           <input
             className="input"
-            value={provider?.apiKeyRef ?? ""}
-            onChange={(event) => onProviderChange({ apiKeyRef: event.target.value })}
-            placeholder="API key 环境变量"
-            aria-label={`${agentRoleLabels[role]} Agent API key 环境变量`}
+            value={provider?.apiKey ?? provider?.apiKeyRef ?? ""}
+            onChange={(event) => onCredentialChange(event.target.value)}
+            placeholder="API key 或环境变量"
+            aria-label={`${agentRoleLabels[role]} Agent API key 或环境变量`}
           />
           <input
             className="input"
