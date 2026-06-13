@@ -55,7 +55,20 @@ type ImportedOutline = {
   outlineKind?: "CHAPTER_LIST" | "STORY_BIBLE";
   chapters: OutlineChapter[];
   storyBible?: string;
+  analysis?: OutlineAnalysis;
   importedAt: string;
+};
+
+type OutlineAnalysis = {
+  title: string;
+  genre: string;
+  targetWords: number;
+  chapterCount: number;
+  wordsPerChapter: number;
+  logline: string;
+  firstChapterGoal: string;
+  canonFacts: string[];
+  source: "outline-agent";
 };
 
 type ReviewIssue = {
@@ -87,7 +100,7 @@ type ProviderConfig = {
   maxTokens: number;
 };
 
-type AgentRole = "writer" | "reviewer" | "optimizer";
+type AgentRole = "architect" | "writer" | "reviewer" | "optimizer";
 
 type AgentDefinition = {
   name: string;
@@ -202,6 +215,11 @@ const defaultProvider: ProviderConfig = {
 };
 
 const defaultAgentConfig: AgentConfig = {
+  architect: {
+    name: "总纲解析 Agent",
+    definition:
+      "你是中文长篇网文总纲架构师。读取用户导入的大纲或设定圣经后，提炼作品题目、题材、目标字数、章节总数、单章字数、核心正典、首章目标和后续创作约束；只输出可落盘的结构化规划，不写正文。",
+  },
   writer: {
     name: "主笔 Agent",
     definition:
@@ -220,6 +238,7 @@ const defaultAgentConfig: AgentConfig = {
 };
 
 const agentRoleLabels: Record<AgentRole, string> = {
+  architect: "纲",
   writer: "写",
   reviewer: "审",
   optimizer: "优化",
@@ -532,12 +551,34 @@ export function WritingWorkbench() {
         }),
       (outline) => {
         setImportedOutline(outline);
+        if (outline.outlineKind === "STORY_BIBLE" && outline.analysis) {
+          applyOutlineAnalysis(outline.analysis);
+        }
         const first = outline.chapters[0];
         if (outline.outlineKind !== "STORY_BIBLE" && first) {
           applyOutlineChapter(first);
         }
       },
     );
+  }
+
+  function applyOutlineAnalysis(analysis: OutlineAnalysis) {
+    setNovelForm({
+      title: analysis.title,
+      genre: analysis.genre,
+      targetWords: analysis.targetWords,
+      logline: analysis.logline,
+    });
+    setSerialChapterCount(Math.min(20, Math.max(1, analysis.chapterCount)));
+    setChapterNumber(1);
+    setChapterGoal(analysis.firstChapterGoal);
+    const firstCanon = analysis.canonFacts[0];
+    if (firstCanon) {
+      setCanonFact(firstCanon);
+      setCanonKnownBy("全员");
+      setCanonMustNot("违背总纲设定");
+    }
+    resetChapterOutputs();
   }
 
   function applyOutlineChapter(chapter: OutlineChapter) {
@@ -1204,8 +1245,21 @@ export function WritingWorkbench() {
                     </p>
                   </div>
                   {importedOutline.outlineKind === "STORY_BIBLE" ? (
-                    <div className="data-card rounded-md px-3 py-2">
-                      <p className="soft-text line-clamp-4 text-xs leading-5">{importedOutline.storyBible}</p>
+                    <div className="space-y-2">
+                      {importedOutline.analysis && (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <Metric label="题目" value={importedOutline.analysis.title} />
+                          <Metric label="题材" value={importedOutline.analysis.genre} />
+                          <Metric label="总章节" value={String(importedOutline.analysis.chapterCount)} />
+                          <Metric label="单章字数" value={String(importedOutline.analysis.wordsPerChapter)} />
+                        </div>
+                      )}
+                      <div className="data-card rounded-md px-3 py-2">
+                        <p className="muted-text text-xs font-semibold">解析 Agent 已回填</p>
+                        <p className="soft-text mt-1 line-clamp-4 text-xs leading-5">
+                          {importedOutline.analysis?.firstChapterGoal || importedOutline.storyBible}
+                        </p>
+                      </div>
                     </div>
                   ) : (
                     <div className="grid max-h-52 gap-2 overflow-auto pr-1">
@@ -1459,7 +1513,7 @@ export function WritingWorkbench() {
                 </button>
               </div>
               <div className="grid gap-2 xl:grid-cols-3">
-                {(["writer", "reviewer", "optimizer"] as const).map((role) => (
+                {(["architect", "writer", "reviewer", "optimizer"] as const).map((role) => (
                   <AgentEditor
                     key={role}
                     role={role}

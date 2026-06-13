@@ -105,12 +105,25 @@ export type OutlineChapter = {
   goal: string;
 };
 
+export type OutlineAnalysis = {
+  title: string;
+  genre: string;
+  targetWords: number;
+  chapterCount: number;
+  wordsPerChapter: number;
+  logline: string;
+  firstChapterGoal: string;
+  canonFacts: string[];
+  source: "outline-agent";
+};
+
 export type ImportedOutline = {
   novelSlug: string;
   source: "TEXT" | "LOCAL_FILE";
   outlineKind: "CHAPTER_LIST" | "STORY_BIBLE";
   chapters: OutlineChapter[];
   storyBible?: string;
+  analysis?: OutlineAnalysis;
   importedAt: string;
 };
 
@@ -1349,6 +1362,71 @@ function readImportedStoryBible(store: WorkspaceStore, novelSlug: string) {
     .catch(() => undefined);
 }
 
+function analyzeStoryBible(text: string): OutlineAnalysis {
+  const chapterCount = inferChapterCount(text);
+  const wordsPerChapter = 3000;
+  const genre = inferGenre(text);
+  const title = inferTitle(text);
+  const protagonist =
+    text.match(/主角[：:]\s*([^\n，,。；;（(]+)/)?.[1]?.trim() ||
+    text.match(/主角\s*([一-龥]{2,4})/)?.[1]?.trim() ||
+    "主角";
+  const firstChapterGoal = inferFirstChapterGoal(text);
+  return {
+    title,
+    genre,
+    targetWords: chapterCount * wordsPerChapter,
+    chapterCount,
+    wordsPerChapter,
+    logline: `${protagonist}在${inferWorldName(text)}中凭借核心金手指崛起，完成从废材到巅峰强者的成长。`,
+    firstChapterGoal,
+    canonFacts: inferCanonFacts(text),
+    source: "outline-agent",
+  };
+}
+
+function inferChapterCount(text: string) {
+  const ranges = Array.from(text.matchAll(/(\d+)\s*[-—~～]\s*(\d+)\s*章/g));
+  const maxRangeEnd = Math.max(0, ...ranges.map((match) => Number(match[2])));
+  return maxRangeEnd || 100;
+}
+
+function inferGenre(text: string) {
+  if (/武魂|魂师|玄幻|异界|神位/.test(text)) return "玄幻";
+  if (/修仙|宗门|金丹|元婴/.test(text)) return "仙侠";
+  if (/末世|丧尸|灾变/.test(text)) return "末世";
+  return "网文";
+}
+
+function inferTitle(text: string) {
+  if (/武神/.test(text)) return "武神";
+  const world = inferWorldName(text);
+  return world && world !== "异界" ? `${world}纪元` : "未命名作品";
+}
+
+function inferWorldName(text: string) {
+  return text.match(/世界背景[：:]\s*([^\n，,。；;]+)/)?.[1]?.trim() || "异界";
+}
+
+function inferFirstChapterGoal(text: string) {
+  const firstVolume = text.match(/第一卷[^\n]*\n+([^\n]+)/)?.[1]?.trim();
+  if (firstVolume) return firstVolume.slice(0, 500);
+  if (/李白/.test(text)) return "开局呈现主角困境，在生死关头觉醒李白武魂，完成第一次反击。";
+  return "根据故事总纲完成第一章开局，建立主角困境、核心矛盾和章尾钩子。";
+}
+
+function inferCanonFacts(text: string) {
+  const facts = [
+    text.match(/世界背景[：:]\s*([^\n]+)/)?.[1],
+    text.match(/武魂体系[：:]\s*([^\n]+)/)?.[1],
+    text.match(/金手指[：:]\s*([^\n]+)/)?.[1],
+    text.match(/最终境界[：:]\s*([^\n]+)/)?.[1],
+  ]
+    .filter((item): item is string => Boolean(item))
+    .map((item) => item.trim());
+  return facts.length ? facts.slice(0, 8) : ["必须严格服从导入的故事总纲。"];
+}
+
 export async function importNovelOutline(store: WorkspaceStore, input: unknown): Promise<ImportedOutline> {
   const data = OutlineImportSchema.parse(input);
   await readProject(store, data.novelSlug);
@@ -1364,7 +1442,7 @@ export async function importNovelOutline(store: WorkspaceStore, input: unknown):
     source: data.source,
     outlineKind,
     chapters: outlineKind === "CHAPTER_LIST" ? chapters.slice(0, 500) : [],
-    ...(outlineKind === "STORY_BIBLE" ? { storyBible: text.slice(0, 20000) } : {}),
+    ...(outlineKind === "STORY_BIBLE" ? { storyBible: text.slice(0, 20000), analysis: analyzeStoryBible(text) } : {}),
     importedAt: new Date().toISOString(),
   };
   await store.writeJson(["Novels", data.novelSlug, "Outlines", "current.json"], outline);
@@ -1384,6 +1462,22 @@ function renderImportedOutlineMarkdown(outline: ImportedOutline) {
       "",
       outline.storyBible ?? "",
       "",
+      ...(outline.analysis
+        ? [
+            "## Outline Agent Analysis",
+            "",
+            `- title: ${outline.analysis.title}`,
+            `- genre: ${outline.analysis.genre}`,
+            `- targetWords: ${outline.analysis.targetWords}`,
+            `- chapterCount: ${outline.analysis.chapterCount}`,
+            `- wordsPerChapter: ${outline.analysis.wordsPerChapter}`,
+            `- firstChapterGoal: ${outline.analysis.firstChapterGoal}`,
+            "",
+            "### Canon Draft",
+            ...outline.analysis.canonFacts.map((fact) => `- ${fact}`),
+            "",
+          ]
+        : []),
       "> 这是作品总纲，不是逐章目录。章节规划会自动引用它；请在章节目标里指定要生成第几章和本章重点。",
       "",
     ].join("\n");

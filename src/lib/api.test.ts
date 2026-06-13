@@ -215,6 +215,7 @@ describe("api error handling", () => {
 
       expect(response.status).toBe(200);
       expect(payload.data).toMatchObject({
+        architect: { modelRole: "architect", name: "总纲解析 Agent" },
         writer: { modelRole: "writer", name: "写手 A" },
         reviewer: { modelRole: "reviewer", name: "审稿 B" },
         optimizer: { modelRole: "optimizer", name: "优化 C" },

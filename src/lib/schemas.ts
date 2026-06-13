@@ -35,7 +35,7 @@ export const AppConfigSchema = z.object({
   workbench: WorkbenchConfigSchema,
 });
 
-export const AgentRoleSchema = z.enum(["writer", "reviewer", "optimizer"]);
+export const AgentRoleSchema = z.enum(["architect", "writer", "reviewer", "optimizer"]);
 
 export const AgentDefinitionSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -44,6 +44,7 @@ export const AgentDefinitionSchema = z.object({
 });
 
 export const AgentConfigSchema = z.object({
+  architect: AgentDefinitionSchema,
   writer: AgentDefinitionSchema,
   reviewer: AgentDefinitionSchema,
   optimizer: AgentDefinitionSchema,

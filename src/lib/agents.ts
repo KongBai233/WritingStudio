@@ -1,4 +1,10 @@
-import { AgentConfigSchema, type AgentConfigInput, type AgentRole, type ProviderConfigInput } from "./schemas";
+import {
+  AgentConfigSchema,
+  AgentOverridesSchema,
+  type AgentConfigInput,
+  type AgentRole,
+  type ProviderConfigInput,
+} from "./schemas";
 import { saveApiKeyToLocalEnv } from "./secrets";
 import { createWorkspaceStore } from "./storage";
 
@@ -9,6 +15,7 @@ type PersistedAgentDefinition = AgentConfigInput[AgentRole] & {
 };
 
 type PersistedAgentConfig = {
+  architect: PersistedAgentDefinition;
   writer: PersistedAgentDefinition;
   reviewer: PersistedAgentDefinition;
   optimizer: PersistedAgentDefinition;
@@ -19,6 +26,11 @@ export type AgentRuntime = AgentConfigInput[AgentRole] & {
 };
 
 export const defaultAgentConfig: AgentConfigInput = {
+  architect: {
+    name: "总纲解析 Agent",
+    definition:
+      "你是中文长篇网文总纲架构师。读取用户导入的大纲或设定圣经后，提炼作品题目、题材、目标字数、章节总数、单章字数、核心正典、首章目标和后续创作约束；只输出可落盘的结构化规划，不写正文。",
+  },
   writer: {
     name: "主笔 Agent",
     definition:
@@ -38,6 +50,7 @@ export const defaultAgentConfig: AgentConfigInput = {
 
 export function mergeAgentConfig(overrides?: Partial<AgentConfigInput>): AgentConfigInput {
   return AgentConfigSchema.parse({
+    architect: { ...defaultAgentConfig.architect, ...overrides?.architect },
     writer: { ...defaultAgentConfig.writer, ...overrides?.writer },
     reviewer: { ...defaultAgentConfig.reviewer, ...overrides?.reviewer },
     optimizer: { ...defaultAgentConfig.optimizer, ...overrides?.optimizer },
@@ -54,13 +67,15 @@ export async function readAgentConfig(store: WorkspaceStore): Promise<AgentConfi
 }
 
 export async function saveAgentConfig(store: WorkspaceStore, input: unknown): Promise<PersistedAgentConfig> {
-  const config = mergeAgentConfig(AgentConfigSchema.parse(input));
+  const config = mergeAgentConfig(AgentOverridesSchema.parse(input));
   await Promise.all([
     saveApiKeyToLocalEnv(config.writer.provider?.apiKeyRef ?? "", config.writer.provider?.apiKey),
     saveApiKeyToLocalEnv(config.reviewer.provider?.apiKeyRef ?? "", config.reviewer.provider?.apiKey),
     saveApiKeyToLocalEnv(config.optimizer.provider?.apiKeyRef ?? "", config.optimizer.provider?.apiKey),
+    saveApiKeyToLocalEnv(config.architect.provider?.apiKeyRef ?? "", config.architect.provider?.apiKey),
   ]);
   const persisted: PersistedAgentConfig = {
+    architect: { modelRole: "architect", ...stripDirectProviderKey(config.architect) },
     writer: { modelRole: "writer", ...stripDirectProviderKey(config.writer) },
     reviewer: { modelRole: "reviewer", ...stripDirectProviderKey(config.reviewer) },
     optimizer: { modelRole: "optimizer", ...stripDirectProviderKey(config.optimizer) },
@@ -106,7 +121,7 @@ function renderAgentConfigMarkdown(config: PersistedAgentConfig) {
   return [
     "# Agent Config",
     "",
-    ...(["writer", "reviewer", "optimizer"] as const).flatMap((role) => {
+    ...(["architect", "writer", "reviewer", "optimizer"] as const).flatMap((role) => {
       const agent = config[role];
       return [
         `## ${agent.name}`,

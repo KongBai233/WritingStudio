@@ -1564,12 +1564,25 @@ describe("writing workflows", () => {
           "",
           "第一卷：潜龙在渊（1-100章）",
           "穿越废材，面临退婚与家族驱逐。生死关头觉醒李白武魂。",
+          "",
+          "第五卷：创造新世界（701-1000章）",
+          "觉醒最终武魂盘古，破碎虚空，成为缔造规则的武神。",
         ].join("\n"),
       });
 
       expect(outline.outlineKind).toBe("STORY_BIBLE");
       expect(outline.chapters).toEqual([]);
       expect(outline.storyBible).toContain("武魂大陆");
+      expect(outline.analysis).toMatchObject({
+        title: "武神",
+        genre: "玄幻",
+        targetWords: 3000000,
+        chapterCount: 1000,
+        wordsPerChapter: 3000,
+      });
+      expect(outline.analysis?.logline).toContain("林逸");
+      expect(outline.analysis?.canonFacts[0]).toContain("武魂大陆");
+      expect(outline.analysis?.firstChapterGoal).toContain("李白武魂");
       await expect(store.readText(["Novels", novel.slug, "Outlines", "current.md"])).resolves.toContain(
         "Story Bible",
       );
