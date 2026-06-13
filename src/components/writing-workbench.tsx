@@ -127,6 +127,11 @@ type ProviderConnectionTestResult = {
   durationMs: number;
 };
 
+type ProviderConnectionNotice =
+  | { status: "testing"; message: string }
+  | { status: "success"; message: string }
+  | { status: "error"; message: string };
+
 type WorkbenchConfig = {
   useModel: boolean;
 };
@@ -331,6 +336,7 @@ export function WritingWorkbench() {
   const [useModel, setUseModel] = useState(false);
   const [provider, setProvider] = useState(defaultProvider);
   const [providerSecret, setProviderSecret] = useState<ProviderSecret | null>(null);
+  const [providerConnectionNotice, setProviderConnectionNotice] = useState<ProviderConnectionNotice | null>(null);
   const [agentConfig, setAgentConfig] = useState<AgentConfig>(defaultAgentConfig);
   const [skillLibrary, setSkillLibrary] = useState<SkillLibrary | null>(null);
   const [memorySnapshot, setMemorySnapshot] = useState<NovelMemorySnapshot | null>(null);
@@ -538,14 +544,22 @@ export function WritingWorkbench() {
     resetChapterOutputs();
   }
 
-  function testProviderConnection() {
-    run<ProviderConnectionTestResult>(
-      "测试模型连接",
-      () => postJson("/api/model/test", provider),
-      (result) => {
-        addLog("模型连接", `${result.model} · ${result.durationMs}ms · OK`);
-      },
-    );
+  async function testProviderConnection() {
+    const label = "测试模型连接";
+    setBusy(label);
+    setProviderConnectionNotice({ status: "testing", message: "正在测试模型连接..." });
+    try {
+      const result = await postJson<ProviderConnectionTestResult>("/api/model/test", provider);
+      const message = `连接成功：${result.model} · ${result.durationMs}ms`;
+      setProviderConnectionNotice({ status: "success", message });
+      addLog("模型连接", `${message} · OK`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "未知错误";
+      setProviderConnectionNotice({ status: "error", message: `连接失败：${message}` });
+      addLog("模型连接失败", message);
+    } finally {
+      setBusy("");
+    }
   }
 
   function saveWorkbenchConfig() {
@@ -1409,6 +1423,20 @@ export function WritingWorkbench() {
                 保存模型配置
               </button>
             </div>
+            {providerConnectionNotice && (
+              <p
+                className={`mt-2 rounded-md border px-3 py-2 text-xs leading-5 ${
+                  providerConnectionNotice.status === "error"
+                    ? "border-[#ff8f7a]/40 bg-[#ff8f7a]/10 text-[#ffd2ca]"
+                    : providerConnectionNotice.status === "success"
+                      ? "border-cyan-200/35 bg-cyan-200/10 text-cyan-50"
+                      : "border-[#ffd37a]/35 bg-[#ffd37a]/10 text-[#ffe7ad]"
+                }`}
+                role={providerConnectionNotice.status === "error" ? "alert" : "status"}
+              >
+                {providerConnectionNotice.message}
+              </p>
+            )}
             <div className="mt-3 border-t border-cyan-200/15 pt-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="tool-panel-title text-sm font-semibold">多 Agent 编排</h3>
