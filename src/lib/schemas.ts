@@ -28,6 +28,12 @@ export const ProviderConfigSchema = z.object({
 
 export const WorkbenchConfigSchema = z.object({
   useModel: z.boolean().default(false),
+  savePath: z.string().trim().optional().default(""),
+  recentSavePaths: z.array(z.string().trim().min(1)).max(8).optional().default([]),
+});
+
+export const PathListSchema = z.object({
+  path: z.string().trim().optional().default(""),
 });
 
 export const AppConfigSchema = z.object({
@@ -103,7 +109,7 @@ export const SerialChaptersInputSchema = z.object({
 
 export const OutlineImportSchema = z.object({
   novelSlug: z.string().trim().min(1),
-  source: z.enum(["TEXT", "LOCAL_FILE"]),
+  source: z.enum(["TEXT", "LOCAL_FILE", "LOCAL_PROJECT"]),
   content: z.string().trim().min(1).max(200000),
 });
 

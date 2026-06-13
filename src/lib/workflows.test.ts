@@ -1644,6 +1644,51 @@ describe("writing workflows", () => {
     }
   });
 
+  it("imports a local project folder for outline architect analysis", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const projectDir = join(root, "project-folder");
+    await mkdir(projectDir, { recursive: true });
+    await writeFile(
+      join(projectDir, "story-bible.md"),
+      [
+        "一、核心设定与世界观",
+        "世界背景：武魂大陆。",
+        "金手指：华夏武魂系统。",
+        "",
+        "第一卷：潜龙在渊（1-100章）",
+        "开局退婚，李白武魂觉醒。",
+      ].join("\n"),
+      "utf8",
+    );
+    await writeFile(join(projectDir, "chapter-notes.txt"), "第五卷：创造新世界（701-1000章）\n终局成为武神。", "utf8");
+    await writeFile(join(projectDir, "ignored.json"), "{\"secret\":true}", "utf8");
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Folder Outline Novel",
+        genre: "玄幻",
+        targetWords: 1000000,
+        logline: "A safe fixture for local project folder import tests.",
+      });
+
+      const outline = await importNovelOutline(store, {
+        novelSlug: novel.slug,
+        source: "LOCAL_PROJECT",
+        content: projectDir,
+      });
+
+      expect(outline.source).toBe("LOCAL_PROJECT");
+      expect(outline.outlineKind).toBe("STORY_BIBLE");
+      expect(outline.storyBible).toContain("story-bible.md");
+      expect(outline.storyBible).toContain("chapter-notes.txt");
+      expect(outline.storyBible).not.toContain("ignored.json");
+      expect(outline.analysis?.chapterCount).toBe(1000);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   it("does not treat generated guardrail text as a confirmed plan canon violation", async () => {
     const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
     const store = createWorkspaceStore(root);

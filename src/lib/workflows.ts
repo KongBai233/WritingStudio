@@ -1,5 +1,5 @@
-import { readFile, stat } from "node:fs/promises";
-import { basename } from "node:path";
+import { readFile, readdir, stat } from "node:fs/promises";
+import { basename, join, relative } from "node:path";
 import { randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import {
@@ -119,7 +119,7 @@ export type OutlineAnalysis = {
 
 export type ImportedOutline = {
   novelSlug: string;
-  source: "TEXT" | "LOCAL_FILE";
+  source: "TEXT" | "LOCAL_FILE" | "LOCAL_PROJECT";
   outlineKind: "CHAPTER_LIST" | "STORY_BIBLE";
   chapters: OutlineChapter[];
   storyBible?: string;
@@ -1260,12 +1260,7 @@ async function readLocalReferenceExcerpt(source: string) {
 
 async function readLocalOutline(source: string) {
   const fileName = basename(source).toLowerCase();
-  if (
-    fileName.startsWith(".env") ||
-    fileName.endsWith(".key") ||
-    fileName.endsWith(".pem") ||
-    /(?:secret|token|password|api[_-]?key)/.test(fileName)
-  ) {
+  if (isSensitiveFileName(fileName)) {
     throw new Error("Refusing to import sensitive local outline file");
   }
   if (!/\.(?:txt|md|markdown)$/i.test(fileName)) {
@@ -1281,6 +1276,58 @@ async function readLocalOutline(source: string) {
   }
 
   return readFile(source, "utf8");
+}
+
+async function readLocalProjectOutline(source: string) {
+  const info = await stat(source);
+  if (!info.isDirectory()) {
+    throw new Error("Local project source must be a directory");
+  }
+
+  const chunks: string[] = [];
+  let totalChars = 0;
+  const maxFiles = 40;
+  const maxChars = 60000;
+  const queue = [source];
+
+  while (queue.length && chunks.length < maxFiles && totalChars < maxChars) {
+    const dir = queue.shift() as string;
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith(".") || /node_modules|\.git|\.next|dist|build/i.test(entry.name)) continue;
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        queue.push(fullPath);
+        continue;
+      }
+      if (!entry.isFile() || !/\.(?:txt|md|markdown)$/i.test(entry.name)) continue;
+      if (isSensitiveFileName(entry.name)) continue;
+      const fileInfo = await stat(fullPath);
+      if (fileInfo.size > MAX_OUTLINE_BYTES) continue;
+      const content = await readFile(fullPath, "utf8");
+      const remaining = maxChars - totalChars;
+      const excerpt = content.slice(0, remaining);
+      chunks.push(`## ${relative(source, fullPath)}\n\n${excerpt}`);
+      totalChars += excerpt.length;
+      if (chunks.length >= maxFiles || totalChars >= maxChars) break;
+    }
+  }
+
+  if (!chunks.length) {
+    throw new Error("Local project folder did not contain readable .txt or .md outline files");
+  }
+
+  return chunks.join("\n\n---\n\n");
+}
+
+function isSensitiveFileName(fileName: string) {
+  const lower = fileName.toLowerCase();
+  return (
+    lower.startsWith(".env") ||
+    lower.endsWith(".key") ||
+    lower.endsWith(".pem") ||
+    /(?:secret|token|password|api[_-]?key)/.test(lower)
+  );
 }
 
 function normalizeOutlineTitle(raw: string, fallbackNumber: number) {
@@ -1430,7 +1477,12 @@ function inferCanonFacts(text: string) {
 export async function importNovelOutline(store: WorkspaceStore, input: unknown): Promise<ImportedOutline> {
   const data = OutlineImportSchema.parse(input);
   await readProject(store, data.novelSlug);
-  const text = data.source === "LOCAL_FILE" ? await readLocalOutline(data.content) : data.content;
+  const text =
+    data.source === "LOCAL_FILE"
+      ? await readLocalOutline(data.content)
+      : data.source === "LOCAL_PROJECT"
+        ? await readLocalProjectOutline(data.content)
+        : data.content;
   const chapters = splitOutlineChapters(text);
   const outlineKind = looksLikeStoryBible(text) ? "STORY_BIBLE" : "CHAPTER_LIST";
   if (outlineKind === "CHAPTER_LIST" && !chapters.length) {

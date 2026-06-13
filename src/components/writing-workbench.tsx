@@ -12,6 +12,7 @@ import {
   Settings2,
   ShieldCheck,
   Sparkles,
+  FolderOpen,
 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { NovelProject } from "@/lib/schemas";
@@ -149,6 +150,8 @@ type ProviderConnectionNotice =
 
 type WorkbenchConfig = {
   useModel: boolean;
+  savePath?: string;
+  recentSavePaths?: string[];
 };
 
 type ProviderSecret = {
@@ -162,6 +165,14 @@ type AppConfig = {
   workbench: WorkbenchConfig;
   providerSecret?: ProviderSecret;
 };
+
+type PathListResult = {
+  currentPath: string;
+  parentPath?: string;
+  entries: Array<{ name: string; path: string; kind: "directory" | "file" }>;
+};
+
+type PathPickerTarget = "outline" | "savePath" | null;
 
 type MemoryCanonFact = {
   chapter?: number;
@@ -337,7 +348,7 @@ export function WritingWorkbench() {
   const [referencePath, setReferencePath] = useState("");
   const [referenceCandidates, setReferenceCandidates] = useState<ReferenceCandidate[]>([]);
   const [searchQuery, setSearchQuery] = useState("玄幻 复仇 高质量");
-  const [outlineSource, setOutlineSource] = useState<"TEXT" | "LOCAL_FILE">("TEXT");
+  const [outlineSource, setOutlineSource] = useState<"TEXT" | "LOCAL_FILE" | "LOCAL_PROJECT">("TEXT");
   const [outlineInput, setOutlineInput] = useState("");
   const [importedOutline, setImportedOutline] = useState<ImportedOutline | null>(null);
   const [chapterGoal, setChapterGoal] = useState("主角在雪夜收到第一条账本线索。");
@@ -355,6 +366,8 @@ export function WritingWorkbench() {
   const [canonKnownBy, setCanonKnownBy] = useState("主角");
   const [canonMustNot, setCanonMustNot] = useState("主角直接读懂古代文字");
   const [useModel, setUseModel] = useState(false);
+  const [savePath, setSavePath] = useState("");
+  const [recentSavePaths, setRecentSavePaths] = useState<string[]>([]);
   const [provider, setProvider] = useState(defaultProvider);
   const [providerSecret, setProviderSecret] = useState<ProviderSecret | null>(null);
   const [providerConnectionNotice, setProviderConnectionNotice] = useState<ProviderConnectionNotice | null>(null);
@@ -364,6 +377,7 @@ export function WritingWorkbench() {
   const [busy, setBusy] = useState("");
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [novelsLoaded, setNovelsLoaded] = useState(false);
+  const [pathPickerTarget, setPathPickerTarget] = useState<PathPickerTarget>(null);
 
   const activeSlug = activeNovel?.slug;
   const isComplete = activeNovel?.status === "COMPLETE";
@@ -403,6 +417,8 @@ export function WritingWorkbench() {
         if (!payload.data) return;
         setProvider(payload.data.provider);
         setUseModel(payload.data.workbench.useModel);
+        setSavePath(payload.data.workbench.savePath ?? "");
+        setRecentSavePaths(payload.data.workbench.recentSavePaths ?? []);
         setProviderSecret(payload.data.providerSecret ?? null);
       })
       .catch((error: Error) => addLog("读取页面配置失败", error.message));
@@ -541,6 +557,9 @@ export function WritingWorkbench() {
 
   function importOutline() {
     if (!activeSlug || !outlineInput.trim()) return;
+    if (!savePath.trim()) {
+      addLog("保存路径缺失", "建议先设置本地保存路径；平台仍会导入解析，但后续落盘位置不够清晰。");
+    }
     run<ImportedOutline>(
       "导入大纲",
       () =>
@@ -611,11 +630,13 @@ export function WritingWorkbench() {
       () =>
         postJson("/api/config", {
           provider,
-          workbench: { useModel },
+          workbench: { useModel, savePath, recentSavePaths },
         }),
       (value) => {
         setProvider(value.provider);
         setUseModel(value.workbench.useModel);
+        setSavePath(value.workbench.savePath ?? "");
+        setRecentSavePaths(value.workbench.recentSavePaths ?? []);
         setProviderSecret(value.providerSecret ?? null);
       },
     );
@@ -964,6 +985,7 @@ export function WritingWorkbench() {
   }
 
   return (
+    <>
     <main className="app-shell">
       <header className="command-header">
         <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
@@ -1205,6 +1227,15 @@ export function WritingWorkbench() {
                   />
                   本地文件
                 </label>
+                <label className="secondary-button min-h-8 px-2 py-1 text-xs">
+                  <input
+                    type="radio"
+                    className="sr-only"
+                    checked={outlineSource === "LOCAL_PROJECT"}
+                    onChange={() => setOutlineSource("LOCAL_PROJECT")}
+                  />
+                  本地项目文件夹
+                </label>
               </div>
               {outlineSource === "TEXT" ? (
                 <textarea
@@ -1215,13 +1246,19 @@ export function WritingWorkbench() {
                   aria-label="粘贴已有大纲"
                 />
               ) : (
-                <input
-                  className="input mt-2"
-                  value={outlineInput}
-                  onChange={(event) => setOutlineInput(event.target.value)}
-                  placeholder="D:\\Novel\\outline.md"
-                  aria-label="本地大纲文件路径"
-                />
+                <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_96px]">
+                  <input
+                    className="input"
+                    value={outlineInput}
+                    onChange={(event) => setOutlineInput(event.target.value)}
+                    placeholder={outlineSource === "LOCAL_PROJECT" ? "D:\\NovelProject" : "D:\\Novel\\outline.md"}
+                    aria-label={outlineSource === "LOCAL_PROJECT" ? "本地项目文件夹路径" : "本地大纲文件路径"}
+                  />
+                  <button type="button" className="secondary-button" onClick={() => setPathPickerTarget("outline")}>
+                    <FolderOpen size={15} />
+                    选择
+                  </button>
+                </div>
               )}
               <button
                 className="secondary-button mt-2 w-full"
@@ -1477,6 +1514,36 @@ export function WritingWorkbench() {
             <p className="muted-text mt-2 text-xs leading-5">
               推荐填写 `.env.local` 里的环境变量名；也可临时粘贴 sk- 开头的真实 key 测试连接，保存配置时不会写入文件。
             </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_96px]">
+              <input
+                className="input"
+                value={savePath}
+                onChange={(event) => setSavePath(event.target.value)}
+                placeholder="本地保存路径，例如 D:\\WritingVault"
+                aria-label="本地保存路径"
+              />
+              <button type="button" className="secondary-button" onClick={() => setPathPickerTarget("savePath")}>
+                <FolderOpen size={15} />
+                选择
+              </button>
+            </div>
+            {!savePath.trim() && (
+              <p className="danger-text mt-2 text-xs leading-5">本地保存路径缺失：建议设置后再导入项目或开始长篇创作。</p>
+            )}
+            {recentSavePaths.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {recentSavePaths.slice(0, 5).map((path) => (
+                  <button
+                    key={path}
+                    type="button"
+                    className="secondary-button min-h-8 px-2 py-1 text-xs"
+                    onClick={() => setSavePath(path)}
+                  >
+                    {path}
+                  </button>
+                ))}
+              </div>
+            )}
             {providerSecret?.saved && (
               <p className="mt-2 rounded-md border border-cyan-200/25 bg-cyan-200/10 px-3 py-2 text-xs leading-5 text-cyan-50">
                 本地密钥已保存：{providerSecret.keyRef}
@@ -1737,6 +1804,22 @@ export function WritingWorkbench() {
         </section>
       </div>
     </main>
+      {pathPickerTarget && (
+        <PathPickerDialog
+          initialPath={pathPickerTarget === "savePath" ? savePath : outlineInput}
+          allowFiles={pathPickerTarget === "outline" && outlineSource === "LOCAL_FILE"}
+          onClose={() => setPathPickerTarget(null)}
+          onSelect={(path) => {
+            if (pathPickerTarget === "savePath") {
+              setSavePath(path);
+            } else {
+              setOutlineInput(path);
+            }
+            setPathPickerTarget(null);
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -1861,6 +1944,83 @@ function AgentEditor({
             placeholder="Tokens"
             aria-label={`${agentRoleLabels[role]} Agent maxTokens`}
           />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PathPickerDialog({
+  initialPath,
+  allowFiles,
+  onClose,
+  onSelect,
+}: {
+  initialPath: string;
+  allowFiles: boolean;
+  onClose: () => void;
+  onSelect: (path: string) => void;
+}) {
+  const [path, setPath] = useState(initialPath);
+  const [listing, setListing] = useState<PathListResult | null>(null);
+  const [error, setError] = useState("");
+
+  async function loadPath(nextPath = path) {
+    setError("");
+    try {
+      const result = await postJson<PathListResult>("/api/paths/list", { path: nextPath });
+      setListing(result);
+      setPath(result.currentPath);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "路径读取失败");
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+      <div className="tool-panel max-h-[80vh] w-full max-w-2xl overflow-hidden p-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="tool-panel-title text-sm font-semibold">选择本地路径</h2>
+          <button type="button" className="secondary-button min-h-8 px-2 py-1 text-xs" onClick={onClose}>
+            关闭
+          </button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-[1fr_80px_80px]">
+          <input className="input" value={path} onChange={(event) => setPath(event.target.value)} aria-label="当前路径" />
+          <button type="button" className="secondary-button" onClick={() => loadPath(path)}>
+            打开
+          </button>
+          <button type="button" className="primary-button" onClick={() => onSelect(path)}>
+            选择
+          </button>
+        </div>
+        {error && <p className="danger-text mt-2 text-xs leading-5">{error}</p>}
+        <div className="mt-3 max-h-[52vh] space-y-2 overflow-auto pr-1">
+          {listing?.parentPath && (
+            <button type="button" className="data-card w-full rounded-md px-3 py-2 text-left" onClick={() => loadPath(listing.parentPath)}>
+              <span className="block text-sm font-semibold text-[#e8f5f1]">..</span>
+              <span className="muted-text text-xs">{listing.parentPath}</span>
+            </button>
+          )}
+          {listing?.entries.map((entry) => (
+            <button
+              key={entry.path}
+              type="button"
+              className="data-card w-full rounded-md px-3 py-2 text-left"
+              onClick={() => {
+                if (entry.kind === "directory") {
+                  void loadPath(entry.path);
+                } else if (allowFiles) {
+                  onSelect(entry.path);
+                }
+              }}
+            >
+              <span className="block text-sm font-semibold text-[#e8f5f1]">
+                {entry.kind === "directory" ? "文件夹" : "文件"} · {entry.name}
+              </span>
+              <span className="muted-text break-all text-xs">{entry.path}</span>
+            </button>
+          ))}
         </div>
       </div>
     </div>

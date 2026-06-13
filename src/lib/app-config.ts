@@ -24,6 +24,8 @@ export const defaultProviderConfig: ProviderConfigInput = {
 
 export const defaultWorkbenchConfig: WorkbenchConfigInput = {
   useModel: false,
+  savePath: "",
+  recentSavePaths: [],
 };
 
 export async function readAppConfig(store: WorkspaceStore): Promise<AppConfigView> {
@@ -34,13 +36,30 @@ export async function readAppConfig(store: WorkspaceStore): Promise<AppConfigVie
 export async function saveAppConfig(store: WorkspaceStore, input: unknown): Promise<AppConfigView> {
   const parsed = AppConfigSchema.parse(input);
   await saveApiKeyToLocalEnv(parsed.provider.apiKeyRef, parsed.provider.apiKey);
-  const config = stripDirectApiKey(parsed);
+  const config = stripDirectApiKey({
+    ...parsed,
+    workbench: normalizeWorkbenchConfig(parsed.workbench),
+  });
   await Promise.all([
     store.writeJson(["Common", "provider-config.json"], config.provider),
     store.writeJson(["Common", "workbench-config.json"], config.workbench),
   ]);
   await store.writeText(["Common", "Workbench Config.md"], renderWorkbenchConfigMarkdown(config));
   return withProviderSecret(config);
+}
+
+function normalizeWorkbenchConfig(workbench: WorkbenchConfigInput): WorkbenchConfigInput {
+  const savePath = workbench.savePath?.trim() ?? "";
+  const recentSavePaths = [savePath, ...(workbench.recentSavePaths ?? [])]
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .filter((item, index, items) => items.indexOf(item) === index)
+    .slice(0, 8);
+  return {
+    ...workbench,
+    savePath,
+    recentSavePaths,
+  };
 }
 
 async function withProviderSecret(config: AppConfigInput): Promise<AppConfigView> {

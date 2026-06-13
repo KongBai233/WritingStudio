@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -259,6 +259,8 @@ describe("api error handling", () => {
             },
             workbench: {
               useModel: true,
+              savePath: "D:\\WritingOutput",
+              recentSavePaths: ["D:\\OldPath"],
             },
           }),
         }),
@@ -268,8 +270,9 @@ describe("api error handling", () => {
       expect(response.status).toBe(200);
       expect(payload.data).toMatchObject({
         provider: { model: "saved-model" },
-        workbench: { useModel: true },
+        workbench: { useModel: true, savePath: "D:\\WritingOutput" },
       });
+      expect(payload.data.workbench.recentSavePaths).toEqual(["D:\\WritingOutput", "D:\\OldPath"]);
       await expect(storeFile(root, ["Common", "provider-config.json"])).resolves.toContain("saved-model");
       await expect(storeFile(root, ["Common", "workbench-config.json"])).resolves.toContain('"useModel": true');
     } finally {
@@ -412,6 +415,35 @@ describe("api error handling", () => {
       } else {
         process.env.WRITING_VAULT_ROOT = previousVaultRoot;
       }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("lists local folders and outline files through the path picker route", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    await writeFile(join(root, "outline.md"), "story", "utf8");
+    await writeFile(join(root, "ignored.json"), "{}", "utf8");
+    await mkdir(join(root, "Drafts"), { recursive: true });
+
+    try {
+      const { POST } = await import("../app/api/paths/list/route");
+      const response = await POST(
+        new Request("http://localhost/api/paths/list", {
+          method: "POST",
+          body: JSON.stringify({ path: root }),
+        }),
+      );
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.data.entries).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "Drafts", kind: "directory" }),
+          expect.objectContaining({ name: "outline.md", kind: "file" }),
+        ]),
+      );
+      expect(JSON.stringify(payload.data.entries)).not.toContain("ignored.json");
+    } finally {
       await rm(root, { force: true, recursive: true });
     }
   });
