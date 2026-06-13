@@ -1524,6 +1524,7 @@ describe("writing workflows", () => {
         ].join("\n"),
       });
 
+      expect(outline.outlineKind).toBe("CHAPTER_LIST");
       expect(outline.chapters).toHaveLength(2);
       expect(outline.chapters[0]).toMatchObject({
         chapterNumber: 1,
@@ -1534,6 +1535,54 @@ describe("writing workflows", () => {
         chapters: [{ chapterNumber: 1 }, { chapterNumber: 2 }],
       });
       await expect(store.readText(["Novels", novel.slug, "Outlines", "current.md"])).resolves.toContain("第 2 章");
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("imports a story bible without pretending it is a chapter list", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Story Bible Novel",
+        genre: "玄幻",
+        targetWords: 1000000,
+        logline: "A safe fixture for story bible outline tests.",
+      });
+
+      const outline = await importNovelOutline(store, {
+        novelSlug: novel.slug,
+        source: "TEXT",
+        content: [
+          "一、核心设定与世界观",
+          "世界背景：武魂大陆，人人皆有武魂。",
+          "",
+          "二、人物设定与成长主线",
+          "主角林逸穿越成废材少年，依靠华夏武魂系统崛起。",
+          "",
+          "第一卷：潜龙在渊（1-100章）",
+          "穿越废材，面临退婚与家族驱逐。生死关头觉醒李白武魂。",
+        ].join("\n"),
+      });
+
+      expect(outline.outlineKind).toBe("STORY_BIBLE");
+      expect(outline.chapters).toEqual([]);
+      expect(outline.storyBible).toContain("武魂大陆");
+      await expect(store.readText(["Novels", novel.slug, "Outlines", "current.md"])).resolves.toContain(
+        "Story Bible",
+      );
+
+      const plan = await createChapterPlan(store, {
+        novelSlug: novel.slug,
+        chapterNumber: 1,
+        goal: "根据故事总纲生成第 1 章：开局退婚、废材困境、李白武魂觉醒。",
+      });
+
+      expect(plan.markdown).toContain("Imported Story Bible");
+      expect(plan.markdown).toContain("武魂大陆");
+      expect(plan.markdown).toContain("李白武魂");
     } finally {
       await rm(root, { force: true, recursive: true });
     }

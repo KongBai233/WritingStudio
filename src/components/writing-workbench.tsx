@@ -52,7 +52,9 @@ type OutlineChapter = {
 type ImportedOutline = {
   novelSlug: string;
   source: "TEXT" | "LOCAL_FILE";
+  outlineKind?: "CHAPTER_LIST" | "STORY_BIBLE";
   chapters: OutlineChapter[];
+  storyBible?: string;
   importedAt: string;
 };
 
@@ -531,7 +533,7 @@ export function WritingWorkbench() {
       (outline) => {
         setImportedOutline(outline);
         const first = outline.chapters[0];
-        if (first) {
+        if (outline.outlineKind !== "STORY_BIBLE" && first) {
           applyOutlineChapter(first);
         }
       },
@@ -1191,25 +1193,37 @@ export function WritingWorkbench() {
                 <div className="mt-3 space-y-2">
                   <div className="data-card rounded-md px-3 py-2">
                     <p className="text-sm font-semibold text-[#e8f5f1]">
-                      已识别 {importedOutline.chapters.length} 章
+                      {importedOutline.outlineKind === "STORY_BIBLE"
+                        ? "已识别为故事总纲"
+                        : `已识别 ${importedOutline.chapters.length} 章`}
                     </p>
-                    <p className="muted-text mt-1 text-xs">点击章节即可填入章节号和章节目标，再继续规划、起草、审稿。</p>
+                    <p className="muted-text mt-1 text-xs">
+                      {importedOutline.outlineKind === "STORY_BIBLE"
+                        ? "这不是逐章目录。请在章节闭环里填写章节号和本章目标，Agent 会自动引用总纲生成章节规划。"
+                        : "点击章节即可填入章节号和章节目标，再继续规划、起草、审稿。"}
+                    </p>
                   </div>
-                  <div className="grid max-h-52 gap-2 overflow-auto pr-1">
-                    {importedOutline.chapters.slice(0, 80).map((chapter) => (
-                      <button
-                        key={`${chapter.chapterNumber}-${chapter.title}`}
-                        type="button"
-                        className="data-card rounded-md px-3 py-2 text-left"
-                        onClick={() => applyOutlineChapter(chapter)}
-                      >
-                        <span className="block text-sm font-semibold text-[#e8f5f1]">
-                          第 {chapter.chapterNumber} 章 {chapter.title}
-                        </span>
-                        <span className="soft-text mt-1 line-clamp-2 block text-xs leading-5">{chapter.goal}</span>
-                      </button>
-                    ))}
-                  </div>
+                  {importedOutline.outlineKind === "STORY_BIBLE" ? (
+                    <div className="data-card rounded-md px-3 py-2">
+                      <p className="soft-text line-clamp-4 text-xs leading-5">{importedOutline.storyBible}</p>
+                    </div>
+                  ) : (
+                    <div className="grid max-h-52 gap-2 overflow-auto pr-1">
+                      {importedOutline.chapters.slice(0, 80).map((chapter) => (
+                        <button
+                          key={`${chapter.chapterNumber}-${chapter.title}`}
+                          type="button"
+                          className="data-card rounded-md px-3 py-2 text-left"
+                          onClick={() => applyOutlineChapter(chapter)}
+                        >
+                          <span className="block text-sm font-semibold text-[#e8f5f1]">
+                            第 {chapter.chapterNumber} 章 {chapter.title}
+                          </span>
+                          <span className="soft-text mt-1 line-clamp-2 block text-xs leading-5">{chapter.goal}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </ToolPanel>

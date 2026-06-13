@@ -108,7 +108,9 @@ export type OutlineChapter = {
 export type ImportedOutline = {
   novelSlug: string;
   source: "TEXT" | "LOCAL_FILE";
+  outlineKind: "CHAPTER_LIST" | "STORY_BIBLE";
   chapters: OutlineChapter[];
+  storyBible?: string;
   importedAt: string;
 };
 
@@ -1328,19 +1330,41 @@ function splitOutlineChapters(text: string): OutlineChapter[] {
   });
 }
 
+function looksLikeStoryBible(text: string) {
+  const normalized = text.replace(/\r\n/g, "\n");
+  const hasStoryBibleMarkers =
+    /核心设定|世界观|人物设定|成长主线|分卷剧情|剧情脉络|金手指|势力分布|召唤原则/.test(normalized);
+  const hasVolumeMarkers = /第[一二三四五六七八九十]+卷|卷[一二三四五六七八九十]+/.test(normalized);
+  const hasExplicitChapterList = normalized
+    .split("\n")
+    .filter((line) => isOutlineHeading(line))
+    .length >= 3;
+  return (hasStoryBibleMarkers || hasVolumeMarkers) && !hasExplicitChapterList;
+}
+
+function readImportedStoryBible(store: WorkspaceStore, novelSlug: string) {
+  return store
+    .readJson<ImportedOutline>(["Novels", novelSlug, "Outlines", "current.json"])
+    .then((outline) => (outline.outlineKind === "STORY_BIBLE" ? outline.storyBible?.trim() : undefined))
+    .catch(() => undefined);
+}
+
 export async function importNovelOutline(store: WorkspaceStore, input: unknown): Promise<ImportedOutline> {
   const data = OutlineImportSchema.parse(input);
   await readProject(store, data.novelSlug);
   const text = data.source === "LOCAL_FILE" ? await readLocalOutline(data.content) : data.content;
   const chapters = splitOutlineChapters(text);
-  if (!chapters.length) {
+  const outlineKind = looksLikeStoryBible(text) ? "STORY_BIBLE" : "CHAPTER_LIST";
+  if (outlineKind === "CHAPTER_LIST" && !chapters.length) {
     throw new Error("Outline did not contain readable chapter goals");
   }
 
   const outline: ImportedOutline = {
     novelSlug: data.novelSlug,
     source: data.source,
-    chapters: chapters.slice(0, 500),
+    outlineKind,
+    chapters: outlineKind === "CHAPTER_LIST" ? chapters.slice(0, 500) : [],
+    ...(outlineKind === "STORY_BIBLE" ? { storyBible: text.slice(0, 20000) } : {}),
     importedAt: new Date().toISOString(),
   };
   await store.writeJson(["Novels", data.novelSlug, "Outlines", "current.json"], outline);
@@ -1349,6 +1373,22 @@ export async function importNovelOutline(store: WorkspaceStore, input: unknown):
 }
 
 function renderImportedOutlineMarkdown(outline: ImportedOutline) {
+  if (outline.outlineKind === "STORY_BIBLE") {
+    return [
+      "# Imported Story Bible",
+      "",
+      `- source: ${outline.source}`,
+      `- importedAt: ${outline.importedAt}`,
+      "",
+      "## Story Bible",
+      "",
+      outline.storyBible ?? "",
+      "",
+      "> 这是作品总纲，不是逐章目录。章节规划会自动引用它；请在章节目标里指定要生成第几章和本章重点。",
+      "",
+    ].join("\n");
+  }
+
   return [
     "# Imported Outline",
     "",
@@ -1752,6 +1792,7 @@ export async function createChapterPlan(store: WorkspaceStore, input: unknown): 
   const canonGuardrails = await buildCanonGuardrails(store, data.novelSlug);
   const memoryCheckpoints = await buildPlanningMemoryCheckpoints(store, data.novelSlug);
   const referenceGuardrails = await buildPlanningReferenceGuardrails(store, data.novelSlug);
+  const storyBible = await readImportedStoryBible(store, data.novelSlug);
   const plan: ChapterPlan = {
     novelSlug: data.novelSlug,
     chapterNumber: data.chapterNumber,
@@ -1782,6 +1823,16 @@ export async function createChapterPlan(store: WorkspaceStore, input: unknown): 
     "## Reference Style Guardrails",
     ...referenceGuardrails,
     "",
+    ...(storyBible
+      ? [
+          "## Imported Story Bible",
+          "",
+          storyBible.slice(0, 6000),
+          "",
+          "> 本章规划必须服从以上总纲；如果总纲没有逐章目录，请按当前章节号和目标推导合理的开端、冲突和章尾钩子。",
+          "",
+        ]
+      : []),
     "## 张力曲线",
     ...plan.tensionCurve.map((item) => `- ${item.position}%：${item.value}/10，${item.note}`),
   ].join("\n");
