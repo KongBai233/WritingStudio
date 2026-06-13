@@ -14,6 +14,7 @@ import {
   ReferenceProfileInputSchema,
   ReferenceSearchSchema,
   RetrospectiveInputSchema,
+  OutlineImportSchema,
   SerialChaptersInputSchema,
   type NovelProject,
   type ProviderConfigInput,
@@ -28,6 +29,7 @@ type WorkspaceStore = ReturnType<typeof createWorkspaceStore>;
 
 const MAX_REFERENCE_BYTES = 2 * 1024 * 1024;
 const MAX_REFERENCE_EXCERPT_CHARS = 4000;
+const MAX_OUTLINE_BYTES = 200 * 1024;
 const MAX_CANON_CONTEXT_CHARS = 6000;
 const MAX_STYLE_PROFILE_CONTEXT_CHARS = 6000;
 const MAX_LEARNING_MEMORY_CONTEXT_CHARS = 6000;
@@ -95,6 +97,19 @@ export type SerialChapterRun = {
   chapterCount: number;
   chapters: ChapterDraft[];
   createdAt: string;
+};
+
+export type OutlineChapter = {
+  chapterNumber: number;
+  title: string;
+  goal: string;
+};
+
+export type ImportedOutline = {
+  novelSlug: string;
+  source: "TEXT" | "LOCAL_FILE";
+  chapters: OutlineChapter[];
+  importedAt: string;
 };
 
 type ChapterSummary = {
@@ -1226,6 +1241,127 @@ async function readLocalReferenceExcerpt(source: string) {
   }
 
   return (await readFile(source, "utf8")).slice(0, MAX_REFERENCE_EXCERPT_CHARS);
+}
+
+async function readLocalOutline(source: string) {
+  const fileName = basename(source).toLowerCase();
+  if (
+    fileName.startsWith(".env") ||
+    fileName.endsWith(".key") ||
+    fileName.endsWith(".pem") ||
+    /(?:secret|token|password|api[_-]?key)/.test(fileName)
+  ) {
+    throw new Error("Refusing to import sensitive local outline file");
+  }
+  if (!/\.(?:txt|md|markdown)$/i.test(fileName)) {
+    throw new Error("Local outline file must be .txt, .md, or .markdown");
+  }
+
+  const info = await stat(source);
+  if (!info.isFile()) {
+    throw new Error("Local outline source must be a regular file");
+  }
+  if (info.size > MAX_OUTLINE_BYTES) {
+    throw new Error("Outline file is too large for V1 outline import");
+  }
+
+  return readFile(source, "utf8");
+}
+
+function normalizeOutlineTitle(raw: string, fallbackNumber: number) {
+  return raw
+    .replace(/^#{1,6}\s*/, "")
+    .replace(/^\s*(?:第\s*)?[0-9一二三四五六七八九十百千]+\s*[章节回]\s*[:：、.\-\s]*/i, "")
+    .replace(/^\s*chapter\s+\d+\s*[:：、.\-\s]*/i, "")
+    .trim() || `第 ${fallbackNumber} 章`;
+}
+
+function parseChapterNumber(raw: string, fallbackNumber: number) {
+  const arabic = raw.match(/(?:第\s*)?(\d+)\s*(?:章|节|回)|chapter\s+(\d+)/i);
+  if (arabic) return Number(arabic[1] ?? arabic[2]);
+  return fallbackNumber;
+}
+
+function isOutlineHeading(line: string) {
+  return /^\s*(?:#{1,6}\s*)?(?:(?:第\s*)?[0-9一二三四五六七八九十百千]+\s*[章节回]\b|chapter\s+\d+\b)/i.test(line);
+}
+
+function splitOutlineChapters(text: string): OutlineChapter[] {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const chapters: OutlineChapter[] = [];
+  let current: { heading: string; body: string[] } | undefined;
+
+  function flush() {
+    if (!current) return;
+    const nextNumber = chapters.length + 1;
+    const goal = current.body.join("\n").trim();
+    chapters.push({
+      chapterNumber: parseChapterNumber(current.heading, nextNumber),
+      title: normalizeOutlineTitle(current.heading, nextNumber),
+      goal: goal || normalizeOutlineTitle(current.heading, nextNumber),
+    });
+  }
+
+  for (const line of lines) {
+    if (isOutlineHeading(line)) {
+      flush();
+      current = { heading: line.trim(), body: [] };
+    } else if (current) {
+      current.body.push(line);
+    }
+  }
+  flush();
+
+  if (chapters.length) return chapters;
+
+  const paragraphs = text
+    .split(/\n\s*\n/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return paragraphs.map((paragraph, index) => {
+    const [firstLine, ...rest] = paragraph.split("\n");
+    return {
+      chapterNumber: index + 1,
+      title: normalizeOutlineTitle(firstLine, index + 1),
+      goal: (rest.join("\n").trim() || firstLine).slice(0, 2000),
+    };
+  });
+}
+
+export async function importNovelOutline(store: WorkspaceStore, input: unknown): Promise<ImportedOutline> {
+  const data = OutlineImportSchema.parse(input);
+  await readProject(store, data.novelSlug);
+  const text = data.source === "LOCAL_FILE" ? await readLocalOutline(data.content) : data.content;
+  const chapters = splitOutlineChapters(text);
+  if (!chapters.length) {
+    throw new Error("Outline did not contain readable chapter goals");
+  }
+
+  const outline: ImportedOutline = {
+    novelSlug: data.novelSlug,
+    source: data.source,
+    chapters: chapters.slice(0, 500),
+    importedAt: new Date().toISOString(),
+  };
+  await store.writeJson(["Novels", data.novelSlug, "Outlines", "current.json"], outline);
+  await store.writeText(["Novels", data.novelSlug, "Outlines", "current.md"], renderImportedOutlineMarkdown(outline));
+  return outline;
+}
+
+function renderImportedOutlineMarkdown(outline: ImportedOutline) {
+  return [
+    "# Imported Outline",
+    "",
+    `- source: ${outline.source}`,
+    `- importedAt: ${outline.importedAt}`,
+    "",
+    ...outline.chapters.flatMap((chapter) => [
+      `## 第 ${chapter.chapterNumber} 章 ${chapter.title}`,
+      "",
+      chapter.goal,
+      "",
+    ]),
+  ].join("\n");
 }
 
 export async function importReferenceSource(

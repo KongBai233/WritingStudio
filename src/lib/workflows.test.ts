@@ -20,6 +20,7 @@ import {
   runChapterReview,
   runChapterSelfReview,
   runSerialChapters,
+  importNovelOutline,
   searchReferenceCandidates,
   writeNovelRetrospective,
 } from "./workflows";
@@ -1494,6 +1495,88 @@ describe("writing workflows", () => {
       await expect(
         store.readText(["Novels", novel.slug, "Serial Runs.jsonl"]),
       ).resolves.toContain('"chapterCount":2');
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("imports a pasted outline and splits it into chapter goals", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Outline Import Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for outline import tests.",
+      });
+
+      const outline = await importNovelOutline(store, {
+        novelSlug: novel.slug,
+        source: "TEXT",
+        content: [
+          "第1章 雪夜账本",
+          "主角收到半页账本，发现宗门失踪并非偶然。",
+          "",
+          "第2章 城门刀客",
+          "主角在城门遇到旧识，拿到第一条追踪线索。",
+        ].join("\n"),
+      });
+
+      expect(outline.chapters).toHaveLength(2);
+      expect(outline.chapters[0]).toMatchObject({
+        chapterNumber: 1,
+        title: "雪夜账本",
+      });
+      expect(outline.chapters[0].goal).toContain("半页账本");
+      await expect(store.readJson(["Novels", novel.slug, "Outlines", "current.json"])).resolves.toMatchObject({
+        chapters: [{ chapterNumber: 1 }, { chapterNumber: 2 }],
+      });
+      await expect(store.readText(["Novels", novel.slug, "Outlines", "current.md"])).resolves.toContain("第 2 章");
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("imports a local outline file and rejects oversized outline files", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const outlinePath = join(root, "outline.md");
+    await writeFile(
+      outlinePath,
+      ["## Chapter 1: Ledger", "Mara opens the ledger.", "", "## Chapter 2: Gate", "Mara reaches the north gate."].join(
+        "\n",
+      ),
+      "utf8",
+    );
+    const store = createWorkspaceStore(root);
+
+    try {
+      const novel = await store.createNovel({
+        title: "Local Outline Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for local outline tests.",
+      });
+
+      const outline = await importNovelOutline(store, {
+        novelSlug: novel.slug,
+        source: "LOCAL_FILE",
+        content: outlinePath,
+      });
+
+      expect(outline.chapters.map((chapter) => chapter.chapterNumber)).toEqual([1, 2]);
+      expect(outline.chapters[1].goal).toContain("north gate");
+
+      const hugePath = join(root, "huge-outline.md");
+      await writeFile(hugePath, "x".repeat(220001), "utf8");
+      await expect(
+        importNovelOutline(store, {
+          novelSlug: novel.slug,
+          source: "LOCAL_FILE",
+          content: hugePath,
+        }),
+      ).rejects.toThrow("too large for V1 outline import");
     } finally {
       await rm(root, { force: true, recursive: true });
     }

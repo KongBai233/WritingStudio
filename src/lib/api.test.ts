@@ -280,6 +280,46 @@ describe("api error handling", () => {
       await rm(root, { force: true, recursive: true });
     }
   });
+
+  it("imports an outline through the route", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    process.env.WRITING_VAULT_ROOT = root;
+
+    try {
+      const store = createWorkspaceStore(root);
+      const novel = await store.createNovel({
+        title: "Route Outline Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for outline route tests.",
+      });
+      const { POST } = await import("../app/api/outlines/import/route");
+
+      const response = await POST(
+        new Request("http://localhost/api/outlines/import", {
+          method: "POST",
+          body: JSON.stringify({
+            novelSlug: novel.slug,
+            source: "TEXT",
+            content: "第1章 起局\n主角拿到账本。\n\n第2章 入城\n主角进入边城。",
+          }),
+        }),
+      );
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.data.chapters).toHaveLength(2);
+      expect(payload.data.chapters[0].goal).toContain("账本");
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
 });
 
 async function storeFile(root: string, parts: string[]) {

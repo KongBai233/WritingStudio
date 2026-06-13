@@ -99,6 +99,12 @@ export const SerialChaptersInputSchema = z.object({
   agents: AgentOverridesSchema.optional(),
 });
 
+export const OutlineImportSchema = z.object({
+  novelSlug: z.string().trim().min(1),
+  source: z.enum(["TEXT", "LOCAL_FILE"]),
+  content: z.string().trim().min(1).max(200000),
+});
+
 export const ChapterAcceptSchema = z.object({
   novelSlug: z.string().trim().min(1),
   chapterNumber: z.coerce.number().int().min(1),
@@ -130,3 +136,4 @@ export type WorkbenchConfigInput = z.infer<typeof WorkbenchConfigSchema>;
 export type AppConfigInput = z.infer<typeof AppConfigSchema>;
 export type AgentConfigInput = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
+export type OutlineImportInput = z.infer<typeof OutlineImportSchema>;

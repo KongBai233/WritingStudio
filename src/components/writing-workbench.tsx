@@ -43,6 +43,19 @@ type ChapterPlanResult = {
   goal?: string;
 };
 
+type OutlineChapter = {
+  chapterNumber: number;
+  title: string;
+  goal: string;
+};
+
+type ImportedOutline = {
+  novelSlug: string;
+  source: "TEXT" | "LOCAL_FILE";
+  chapters: OutlineChapter[];
+  importedAt: string;
+};
+
 type ReviewIssue = {
   severity: "P0" | "P1" | "P2";
   message: string;
@@ -290,6 +303,9 @@ export function WritingWorkbench() {
   const [referencePath, setReferencePath] = useState("");
   const [referenceCandidates, setReferenceCandidates] = useState<ReferenceCandidate[]>([]);
   const [searchQuery, setSearchQuery] = useState("玄幻 复仇 高质量");
+  const [outlineSource, setOutlineSource] = useState<"TEXT" | "LOCAL_FILE">("TEXT");
+  const [outlineInput, setOutlineInput] = useState("");
+  const [importedOutline, setImportedOutline] = useState<ImportedOutline | null>(null);
   const [chapterGoal, setChapterGoal] = useState("主角在雪夜收到第一条账本线索。");
   const [chapterNumber, setChapterNumber] = useState(1);
   const [chapterPlanMarkdown, setChapterPlanMarkdown] = useState("");
@@ -385,6 +401,15 @@ export function WritingWorkbench() {
     setLogs((items) => [{ title, detail }, ...items].slice(0, 8));
   }
 
+  function resetChapterOutputs() {
+    setChapterPlanMarkdown("");
+    setConfirmedChapterPlanMarkdown("");
+    setReviewReport(null);
+    setSelfReviewReport(null);
+    setSerialRun(null);
+    setAcceptedChapter(null);
+  }
+
   async function run<T>(label: string, action: () => Promise<T>, onDone?: (value: T) => void) {
     setBusy(label);
     try {
@@ -475,6 +500,32 @@ export function WritingWorkbench() {
         addLog("技能库状态", `${library.promptVersion} · ${library.entries.length} 条规则源已写入 Common。`);
       },
     );
+  }
+
+  function importOutline() {
+    if (!activeSlug || !outlineInput.trim()) return;
+    run<ImportedOutline>(
+      "导入大纲",
+      () =>
+        postJson("/api/outlines/import", {
+          novelSlug: activeSlug,
+          source: outlineSource,
+          content: outlineInput,
+        }),
+      (outline) => {
+        setImportedOutline(outline);
+        const first = outline.chapters[0];
+        if (first) {
+          applyOutlineChapter(first);
+        }
+      },
+    );
+  }
+
+  function applyOutlineChapter(chapter: OutlineChapter) {
+    setChapterNumber(chapter.chapterNumber);
+    setChapterGoal([chapter.title, chapter.goal].filter(Boolean).join("："));
+    resetChapterOutputs();
   }
 
   function testProviderConnection() {
@@ -973,7 +1024,12 @@ export function WritingWorkbench() {
                   onChange={(event) => setSearchQuery(event.target.value)}
                   aria-label="搜索参考书单"
                 />
-                <button className="icon-button" onClick={searchReferences} disabled={Boolean(busy)}>
+                <button
+                  className="icon-button"
+                  onClick={searchReferences}
+                  disabled={Boolean(busy)}
+                  aria-label="搜索参考书单"
+                >
                   <Search size={17} />
                 </button>
               </div>
@@ -1039,6 +1095,78 @@ export function WritingWorkbench() {
                   写入 Canon/facts.jsonl
                 </button>
               </form>
+            </ToolPanel>
+
+            <ToolPanel icon={<NotebookTabs size={18} />} title="已有大纲">
+              <div className="flex flex-wrap gap-2">
+                <label className="secondary-button min-h-8 px-2 py-1 text-xs">
+                  <input
+                    type="radio"
+                    className="sr-only"
+                    checked={outlineSource === "TEXT"}
+                    onChange={() => setOutlineSource("TEXT")}
+                  />
+                  粘贴大纲
+                </label>
+                <label className="secondary-button min-h-8 px-2 py-1 text-xs">
+                  <input
+                    type="radio"
+                    className="sr-only"
+                    checked={outlineSource === "LOCAL_FILE"}
+                    onChange={() => setOutlineSource("LOCAL_FILE")}
+                  />
+                  本地文件
+                </label>
+              </div>
+              {outlineSource === "TEXT" ? (
+                <textarea
+                  className="textarea mt-2 h-32 text-xs leading-5"
+                  value={outlineInput}
+                  onChange={(event) => setOutlineInput(event.target.value)}
+                  placeholder={"可粘贴：第1章 标题\n本章剧情目标...\n\n第2章 标题\n本章剧情目标..."}
+                  aria-label="粘贴已有大纲"
+                />
+              ) : (
+                <input
+                  className="input mt-2"
+                  value={outlineInput}
+                  onChange={(event) => setOutlineInput(event.target.value)}
+                  placeholder="D:\\Novel\\outline.md"
+                  aria-label="本地大纲文件路径"
+                />
+              )}
+              <button
+                className="secondary-button mt-2 w-full"
+                onClick={importOutline}
+                disabled={!activeSlug || !outlineInput.trim() || Boolean(busy)}
+              >
+                导入并拆解章节
+              </button>
+              {importedOutline && (
+                <div className="mt-3 space-y-2">
+                  <div className="data-card rounded-md px-3 py-2">
+                    <p className="text-sm font-semibold text-[#e8f5f1]">
+                      已识别 {importedOutline.chapters.length} 章
+                    </p>
+                    <p className="muted-text mt-1 text-xs">点击章节即可填入章节号和章节目标，再继续规划、起草、审稿。</p>
+                  </div>
+                  <div className="grid max-h-52 gap-2 overflow-auto pr-1">
+                    {importedOutline.chapters.slice(0, 80).map((chapter) => (
+                      <button
+                        key={`${chapter.chapterNumber}-${chapter.title}`}
+                        type="button"
+                        className="data-card rounded-md px-3 py-2 text-left"
+                        onClick={() => applyOutlineChapter(chapter)}
+                      >
+                        <span className="block text-sm font-semibold text-[#e8f5f1]">
+                          第 {chapter.chapterNumber} 章 {chapter.title}
+                        </span>
+                        <span className="soft-text mt-1 line-clamp-2 block text-xs leading-5">{chapter.goal}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </ToolPanel>
 
             <ToolPanel icon={<Sparkles size={18} />} title="章节闭环">
