@@ -988,7 +988,7 @@ export function WritingWorkbench() {
     <>
     <main className="app-shell">
       <header className="command-header">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+        <div className="mx-auto flex max-w-[1760px] flex-col gap-4 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-200/70">
               Local Novel Studio
@@ -1004,7 +1004,7 @@ export function WritingWorkbench() {
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-7xl gap-4 px-4 py-4 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="mx-auto grid w-full max-w-[1760px] gap-4 px-4 py-4 sm:px-6 xl:grid-cols-[320px_minmax(0,1fr)]">
         <aside className="space-y-4">
           <section className="tool-panel p-4">
             <div className="mb-3 flex items-center gap-2">
@@ -1096,7 +1096,7 @@ export function WritingWorkbench() {
         </aside>
 
         <section className="space-y-4">
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-3">
             <ToolPanel icon={<Library size={18} />} title="参考学习">
               <form className="grid gap-2" onSubmit={importReference}>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -1177,7 +1177,7 @@ export function WritingWorkbench() {
             </ToolPanel>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-[0.95fr_1.35fr]">
             <ToolPanel icon={<ShieldCheck size={18} />} title="设定 / 正典">
               <form className="grid gap-2" onSubmit={recordCanonFact}>
                 <textarea
@@ -1579,7 +1579,7 @@ export function WritingWorkbench() {
                   保存 Agent
                 </button>
               </div>
-              <div className="grid gap-2 xl:grid-cols-3">
+              <div className="grid gap-2 xl:grid-cols-2 2xl:grid-cols-4">
                 {(["architect", "writer", "reviewer", "optimizer"] as const).map((role) => (
                   <AgentEditor
                     key={role}
@@ -1598,27 +1598,28 @@ export function WritingWorkbench() {
             </div>
           </ToolPanel>
 
-          <section className="tool-panel">
-            <div className="border-b border-cyan-200/15 px-4 py-3">
-              <h2 className="tool-panel-title text-sm font-semibold">正文草稿</h2>
-            </div>
-            <textarea
-              className="min-h-[360px] w-full resize-y bg-transparent p-4 font-mono text-sm leading-7 text-[#e8f5f1] outline-none placeholder:text-[#6f8983]"
-              value={draft}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                setReviewReport(null);
-                setSelfReviewReport(null);
-                setSerialRun(null);
-                setAcceptedChapter(null);
-              }}
-              placeholder="生成后的章节正文会出现在这里，也可以粘贴已有正文后直接审稿。"
-              aria-label="章节正文"
-            />
-          </section>
+          <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.25fr)_minmax(420px,0.75fr)]">
+            <section className="tool-panel">
+              <div className="border-b border-cyan-200/15 px-4 py-3">
+                <h2 className="tool-panel-title text-sm font-semibold">正文草稿</h2>
+              </div>
+              <textarea
+                className="min-h-[300px] w-full resize-y bg-transparent p-4 font-mono text-sm leading-7 text-[#e8f5f1] outline-none placeholder:text-[#6f8983]"
+                value={draft}
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                  setReviewReport(null);
+                  setSelfReviewReport(null);
+                  setSerialRun(null);
+                  setAcceptedChapter(null);
+                }}
+                placeholder="生成后的章节正文会出现在这里，也可以粘贴已有正文后直接审稿。"
+                aria-label="章节正文"
+              />
+            </section>
 
-          <ToolPanel icon={<CheckCircle2 size={18} />} title="审稿报告">
-            {reviewReport ? (
+            <ToolPanel icon={<CheckCircle2 size={18} />} title="审稿报告">
+              {reviewReport ? (
               <div className="space-y-3">
                 <div className="grid gap-2 sm:grid-cols-3">
                   <Metric label="状态" value={reviewReport.status} />
@@ -1679,12 +1680,13 @@ export function WritingWorkbench() {
                 <ReviewList title="必修问题" items={reviewReport.requiredFixes} empty="暂无必修问题。" />
                 <ReviewList title="修订建议" items={reviewReport.suggestions.slice(0, 8)} empty="暂无建议。" />
               </div>
-            ) : (
-              <p className="data-card soft-text rounded-md px-3 py-2 text-sm">
-                生成或粘贴正文后点击“审稿”，这里会显示连续性、正典、声纹、反 AI 味、网文节奏和文学性评分。
-              </p>
-            )}
-          </ToolPanel>
+              ) : (
+                <p className="data-card soft-text rounded-md px-3 py-2 text-sm">
+                  生成或粘贴正文后点击“审稿”，这里会显示连续性、正典、声纹、反 AI 味、网文节奏和文学性评分。
+                </p>
+              )}
+            </ToolPanel>
+          </div>
 
           <ToolPanel icon={<NotebookTabs size={18} />} title="记忆仓库">
             {memorySnapshot ? (
