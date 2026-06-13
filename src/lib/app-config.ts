@@ -6,9 +6,13 @@ import {
   type ProviderConfigInput,
   type WorkbenchConfigInput,
 } from "./schemas";
+import { getSavedSecretPreview, saveApiKeyToLocalEnv, type SecretPreview } from "./secrets";
 import { createWorkspaceStore } from "./storage";
 
 type WorkspaceStore = ReturnType<typeof createWorkspaceStore>;
+export type AppConfigView = AppConfigInput & {
+  providerSecret: SecretPreview;
+};
 
 export const defaultProviderConfig: ProviderConfigInput = {
   baseUrl: "https://api.openai.com/v1",
@@ -22,19 +26,28 @@ export const defaultWorkbenchConfig: WorkbenchConfigInput = {
   useModel: false,
 };
 
-export async function readAppConfig(store: WorkspaceStore): Promise<AppConfigInput> {
+export async function readAppConfig(store: WorkspaceStore): Promise<AppConfigView> {
   const [provider, workbench] = await Promise.all([readProviderConfig(store), readWorkbenchConfig(store)]);
-  return { provider, workbench };
+  return withProviderSecret({ provider, workbench });
 }
 
-export async function saveAppConfig(store: WorkspaceStore, input: unknown): Promise<AppConfigInput> {
-  const config = stripDirectApiKey(AppConfigSchema.parse(input));
+export async function saveAppConfig(store: WorkspaceStore, input: unknown): Promise<AppConfigView> {
+  const parsed = AppConfigSchema.parse(input);
+  await saveApiKeyToLocalEnv(parsed.provider.apiKeyRef, parsed.provider.apiKey);
+  const config = stripDirectApiKey(parsed);
   await Promise.all([
     store.writeJson(["Common", "provider-config.json"], config.provider),
     store.writeJson(["Common", "workbench-config.json"], config.workbench),
   ]);
   await store.writeText(["Common", "Workbench Config.md"], renderWorkbenchConfigMarkdown(config));
-  return config;
+  return withProviderSecret(config);
+}
+
+async function withProviderSecret(config: AppConfigInput): Promise<AppConfigView> {
+  return {
+    ...config,
+    providerSecret: await getSavedSecretPreview(config.provider.apiKeyRef),
+  };
 }
 
 function stripDirectApiKey(config: AppConfigInput): AppConfigInput {

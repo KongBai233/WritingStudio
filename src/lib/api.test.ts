@@ -284,7 +284,9 @@ describe("api error handling", () => {
   it("does not persist direct API keys when saving workbench provider configuration", async () => {
     const root = await mkdtemp(join(tmpdir(), "writing-api-"));
     const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    const previousEnvFile = process.env.WRITING_ENV_FILE;
     process.env.WRITING_VAULT_ROOT = root;
+    process.env.WRITING_ENV_FILE = join(root, ".env.local");
 
     try {
       const { POST } = await import("../app/api/config/route");
@@ -308,15 +310,67 @@ describe("api error handling", () => {
 
       expect(response.status).toBe(200);
       expect(JSON.stringify(payload)).not.toContain("sk-never-persist-this");
+      expect(payload.data.providerSecret).toMatchObject({
+        saved: true,
+        keyRef: "OPENAI_API_KEY",
+        preview: "sk-...this",
+      });
       await expect(storeFile(root, ["Common", "provider-config.json"])).resolves.not.toContain(
         "sk-never-persist-this",
       );
+      await expect(readFile(join(root, ".env.local"), "utf8")).resolves.toContain(
+        "OPENAI_API_KEY=sk-never-persist-this",
+      );
+      expect(process.env.OPENAI_API_KEY).toBe("sk-never-persist-this");
     } finally {
       if (previousVaultRoot === undefined) {
         delete process.env.WRITING_VAULT_ROOT;
       } else {
         process.env.WRITING_VAULT_ROOT = previousVaultRoot;
       }
+      if (previousEnvFile === undefined) {
+        delete process.env.WRITING_ENV_FILE;
+      } else {
+        process.env.WRITING_ENV_FILE = previousEnvFile;
+      }
+      delete process.env.OPENAI_API_KEY;
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("reports saved provider keys from the local env file without leaking them", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    const previousEnvFile = process.env.WRITING_ENV_FILE;
+    process.env.WRITING_VAULT_ROOT = root;
+    process.env.WRITING_ENV_FILE = join(root, ".env.local");
+    delete process.env.OPENAI_API_KEY;
+    await writeFile(join(root, ".env.local"), "OPENAI_API_KEY=sk-loaded-from-file\n", "utf8");
+
+    try {
+      const { GET } = await import("../app/api/config/route");
+      const response = await GET();
+      const payload = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(payload.data.providerSecret).toMatchObject({
+        saved: true,
+        keyRef: "OPENAI_API_KEY",
+        preview: "sk-...file",
+      });
+      expect(JSON.stringify(payload)).not.toContain("sk-loaded-from-file");
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      if (previousEnvFile === undefined) {
+        delete process.env.WRITING_ENV_FILE;
+      } else {
+        process.env.WRITING_ENV_FILE = previousEnvFile;
+      }
+      delete process.env.OPENAI_API_KEY;
       await rm(root, { force: true, recursive: true });
     }
   });

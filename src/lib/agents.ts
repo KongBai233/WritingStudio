@@ -1,4 +1,5 @@
 import { AgentConfigSchema, type AgentConfigInput, type AgentRole, type ProviderConfigInput } from "./schemas";
+import { saveApiKeyToLocalEnv } from "./secrets";
 import { createWorkspaceStore } from "./storage";
 
 type WorkspaceStore = ReturnType<typeof createWorkspaceStore>;
@@ -54,6 +55,11 @@ export async function readAgentConfig(store: WorkspaceStore): Promise<AgentConfi
 
 export async function saveAgentConfig(store: WorkspaceStore, input: unknown): Promise<PersistedAgentConfig> {
   const config = mergeAgentConfig(AgentConfigSchema.parse(input));
+  await Promise.all([
+    saveApiKeyToLocalEnv(config.writer.provider?.apiKeyRef ?? "", config.writer.provider?.apiKey),
+    saveApiKeyToLocalEnv(config.reviewer.provider?.apiKeyRef ?? "", config.reviewer.provider?.apiKey),
+    saveApiKeyToLocalEnv(config.optimizer.provider?.apiKeyRef ?? "", config.optimizer.provider?.apiKey),
+  ]);
   const persisted: PersistedAgentConfig = {
     writer: { modelRole: "writer", ...stripDirectProviderKey(config.writer) },
     reviewer: { modelRole: "reviewer", ...stripDirectProviderKey(config.reviewer) },

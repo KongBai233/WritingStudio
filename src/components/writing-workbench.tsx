@@ -131,9 +131,16 @@ type WorkbenchConfig = {
   useModel: boolean;
 };
 
+type ProviderSecret = {
+  saved: boolean;
+  keyRef: string;
+  preview?: string;
+};
+
 type AppConfig = {
   provider: ProviderConfig;
   workbench: WorkbenchConfig;
+  providerSecret?: ProviderSecret;
 };
 
 type MemoryCanonFact = {
@@ -323,6 +330,7 @@ export function WritingWorkbench() {
   const [canonMustNot, setCanonMustNot] = useState("主角直接读懂古代文字");
   const [useModel, setUseModel] = useState(false);
   const [provider, setProvider] = useState(defaultProvider);
+  const [providerSecret, setProviderSecret] = useState<ProviderSecret | null>(null);
   const [agentConfig, setAgentConfig] = useState<AgentConfig>(defaultAgentConfig);
   const [skillLibrary, setSkillLibrary] = useState<SkillLibrary | null>(null);
   const [memorySnapshot, setMemorySnapshot] = useState<NovelMemorySnapshot | null>(null);
@@ -368,6 +376,7 @@ export function WritingWorkbench() {
         if (!payload.data) return;
         setProvider(payload.data.provider);
         setUseModel(payload.data.workbench.useModel);
+        setProviderSecret(payload.data.providerSecret ?? null);
       })
       .catch((error: Error) => addLog("读取页面配置失败", error.message));
 
@@ -544,29 +553,26 @@ export function WritingWorkbench() {
       "保存模型配置",
       () =>
         postJson("/api/config", {
-          provider: persistedProviderConfig(provider),
+          provider,
           workbench: { useModel },
         }),
       (value) => {
         setProvider(value.provider);
         setUseModel(value.workbench.useModel);
+        setProviderSecret(value.providerSecret ?? null);
       },
     );
-  }
-
-  function persistedProviderConfig(config: ProviderConfig): ProviderConfig {
-    const safeConfig = { ...config };
-    delete safeConfig.apiKey;
-    return safeConfig;
   }
 
   function updateProviderCredential(value: string) {
     const credential = value.trim();
     if (/^sk-[A-Za-z0-9_\-]+/.test(credential)) {
       setProvider({ ...provider, apiKey: credential });
+      setProviderSecret(null);
       return;
     }
     setProvider({ ...provider, apiKeyRef: credential || "OPENAI_API_KEY", apiKey: undefined });
+    setProviderSecret(null);
   }
 
   function activeAgentPayload() {
@@ -618,27 +624,11 @@ export function WritingWorkbench() {
   function saveAgents() {
     run<AgentConfig>(
       "保存 Agent 配置",
-      () => postJson("/api/agents", safeAgentConfig(agentConfig)),
+      () => postJson("/api/agents", agentConfig),
       (value) => {
         setAgentConfig(value);
       },
     );
-  }
-
-  function safeAgentConfig(config: AgentConfig): AgentConfig {
-    return {
-      writer: stripAgentProviderKey(config.writer),
-      reviewer: stripAgentProviderKey(config.reviewer),
-      optimizer: stripAgentProviderKey(config.optimizer),
-    };
-  }
-
-  function stripAgentProviderKey(agent: AgentDefinition): AgentDefinition {
-    if (!agent.provider) return agent;
-    return {
-      ...agent,
-      provider: persistedProviderConfig(agent.provider),
-    };
   }
 
   function csvItems(value: string) {
@@ -1405,6 +1395,12 @@ export function WritingWorkbench() {
             <p className="muted-text mt-2 text-xs leading-5">
               推荐填写 `.env.local` 里的环境变量名；也可临时粘贴 sk- 开头的真实 key 测试连接，保存配置时不会写入文件。
             </p>
+            {providerSecret?.saved && (
+              <p className="mt-2 rounded-md border border-cyan-200/25 bg-cyan-200/10 px-3 py-2 text-xs leading-5 text-cyan-50">
+                本地密钥已保存：{providerSecret.keyRef}
+                {providerSecret.preview ? ` (${providerSecret.preview})` : ""}。输入框显示的是引用名，不会回显完整 API key。
+              </p>
+            )}
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               <button className="secondary-button" onClick={testProviderConnection} disabled={Boolean(busy)}>
                 测试连接
