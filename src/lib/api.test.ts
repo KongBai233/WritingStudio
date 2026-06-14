@@ -255,6 +255,7 @@ describe("api error handling", () => {
               apiKeyRef: "TEST_WRITING_KEY",
               model: "saved-model",
               temperature: 0.4,
+              contextTokens: 1000000,
               maxTokens: 2400,
             },
             workbench: {
@@ -269,7 +270,7 @@ describe("api error handling", () => {
 
       expect(response.status).toBe(200);
       expect(payload.data).toMatchObject({
-        provider: { model: "saved-model" },
+        provider: { model: "saved-model", contextTokens: 1000000 },
         workbench: { useModel: true, savePath: "D:\\WritingOutput" },
       });
       expect(payload.data.workbench.recentSavePaths).toEqual(["D:\\WritingOutput", "D:\\OldPath"]);
@@ -304,6 +305,7 @@ describe("api error handling", () => {
               apiKey: "sk-never-persist-this",
               model: "saved-model",
               temperature: 0.4,
+              contextTokens: 1000000,
               maxTokens: 2400,
             },
             workbench: { useModel: true },

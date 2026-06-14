@@ -98,6 +98,7 @@ type ProviderConfig = {
   apiKey?: string;
   model: string;
   temperature: number;
+  contextTokens: number;
   maxTokens: number;
 };
 
@@ -222,6 +223,7 @@ const defaultProvider: ProviderConfig = {
   apiKeyRef: "OPENAI_API_KEY",
   model: "gpt-4.1",
   temperature: 0.8,
+  contextTokens: 1000000,
   maxTokens: 4000,
 };
 
@@ -1476,43 +1478,62 @@ export function WritingWorkbench() {
               />
               画像、起草、审稿、修订使用 OpenAI 兼容接口
             </label>
-            <div className="grid gap-2 md:grid-cols-[1.2fr_1fr_1fr_100px_120px]">
-              <input
-                className="input"
-                value={provider.baseUrl}
-                onChange={(event) => setProvider({ ...provider, baseUrl: event.target.value })}
-                aria-label="模型 baseUrl"
-              />
-              <input
-                className="input"
-                value={provider.model}
-                onChange={(event) => setProvider({ ...provider, model: event.target.value })}
-                aria-label="模型名称"
-              />
-              <input
-                className="input"
-                value={provider.apiKey ?? provider.apiKeyRef}
-                onChange={(event) => updateProviderCredential(event.target.value)}
-                aria-label="API key 或环境变量名"
-              />
-              <input
-                className="input"
-                type="number"
-                step="0.1"
-                value={provider.temperature}
-                onChange={(event) => setProvider({ ...provider, temperature: Number(event.target.value) })}
-                aria-label="temperature"
-              />
-              <input
-                className="input"
-                type="number"
-                value={provider.maxTokens}
-                onChange={(event) => setProvider({ ...provider, maxTokens: Number(event.target.value) })}
-                aria-label="maxTokens"
-              />
+            <div className="grid gap-2 md:grid-cols-[1.2fr_1fr_1fr_92px_132px_120px]">
+              <FieldShell label="Base URL">
+                <input
+                  className="input"
+                  value={provider.baseUrl}
+                  onChange={(event) => setProvider({ ...provider, baseUrl: event.target.value })}
+                  aria-label="模型 baseUrl"
+                />
+              </FieldShell>
+              <FieldShell label="模型">
+                <input
+                  className="input"
+                  value={provider.model}
+                  onChange={(event) => setProvider({ ...provider, model: event.target.value })}
+                  aria-label="模型名称"
+                />
+              </FieldShell>
+              <FieldShell label="Key / 环境变量">
+                <input
+                  className="input"
+                  value={provider.apiKey ?? provider.apiKeyRef}
+                  onChange={(event) => updateProviderCredential(event.target.value)}
+                  aria-label="API key 或环境变量名"
+                />
+              </FieldShell>
+              <FieldShell label="温度">
+                <input
+                  className="input"
+                  type="number"
+                  step="0.1"
+                  value={provider.temperature}
+                  onChange={(event) => setProvider({ ...provider, temperature: Number(event.target.value) })}
+                  aria-label="temperature"
+                />
+              </FieldShell>
+              <FieldShell label="上下文窗口">
+                <input
+                  className="input"
+                  type="number"
+                  value={provider.contextTokens}
+                  onChange={(event) => setProvider({ ...provider, contextTokens: Number(event.target.value) })}
+                  aria-label="contextTokens"
+                />
+              </FieldShell>
+              <FieldShell label="输出上限">
+                <input
+                  className="input"
+                  type="number"
+                  value={provider.maxTokens}
+                  onChange={(event) => setProvider({ ...provider, maxTokens: Number(event.target.value) })}
+                  aria-label="maxTokens"
+                />
+              </FieldShell>
             </div>
             <p className="muted-text mt-2 text-xs leading-5">
-              推荐填写 `.env.local` 里的环境变量名；也可临时粘贴 sk- 开头的真实 key 测试连接，保存配置时不会写入文件。
+              上下文窗口用于平台做长篇预算，默认 1000000；输出上限会作为 OpenAI 兼容接口的 max_tokens 发送，建议按模型能力填写。
             </p>
             <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_96px]">
               <input
@@ -1856,6 +1877,15 @@ function ToolPanel({
   );
 }
 
+function FieldShell({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="grid gap-1">
+      <span className="muted-text text-[11px] font-semibold">{label}</span>
+      {children}
+    </label>
+  );
+}
+
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="data-card rounded-md px-3 py-2">
@@ -1931,7 +1961,7 @@ function AgentEditor({
           placeholder="独立模型名"
           aria-label={`${agentRoleLabels[role]} Agent 模型`}
         />
-        <div className="grid gap-2 sm:grid-cols-[1fr_80px_92px]">
+        <div className="grid gap-2 sm:grid-cols-[1fr_80px_120px_92px]">
           <input
             className="input"
             value={provider?.apiKey ?? provider?.apiKeyRef ?? ""}
@@ -1951,9 +1981,17 @@ function AgentEditor({
           <input
             className="input"
             type="number"
+            value={provider?.contextTokens ?? ""}
+            onChange={(event) => onProviderChange({ contextTokens: Number(event.target.value) })}
+            placeholder="上下文"
+            aria-label={`${agentRoleLabels[role]} Agent contextTokens`}
+          />
+          <input
+            className="input"
+            type="number"
             value={provider?.maxTokens ?? ""}
             onChange={(event) => onProviderChange({ maxTokens: Number(event.target.value) })}
-            placeholder="Tokens"
+            placeholder="输出"
             aria-label={`${agentRoleLabels[role]} Agent maxTokens`}
           />
         </div>

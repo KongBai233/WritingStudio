@@ -19,6 +19,7 @@ export const defaultProviderConfig: ProviderConfigInput = {
   apiKeyRef: "OPENAI_API_KEY",
   model: "gpt-4.1",
   temperature: 0.8,
+  contextTokens: 1000000,
   maxTokens: 4000,
 };
 
@@ -104,6 +105,7 @@ function renderWorkbenchConfigMarkdown(config: AppConfigInput) {
     `- apiKeyRef: ${config.provider.apiKeyRef}`,
     `- model: ${config.provider.model}`,
     `- temperature: ${config.provider.temperature}`,
+    `- contextTokens: ${config.provider.contextTokens}`,
     `- maxTokens: ${config.provider.maxTokens}`,
     "",
     "## Workbench",

@@ -13,6 +13,7 @@ describe("model provider configuration", () => {
         apiKeyRef: "TEST_WRITING_KEY",
         model: "writer-pro",
         temperature: 0.75,
+        contextTokens: 1000000,
         maxTokens: 4000,
       },
       { TEST_WRITING_KEY: "sk-real-key" },
@@ -20,6 +21,7 @@ describe("model provider configuration", () => {
 
     expect(config.apiKey).toBe("sk-real-key");
     expect(config.baseUrl).toBe("https://api.example.com/v1");
+    expect(config.contextTokens).toBe(1000000);
   });
 
   it("resolves direct API keys for one-off connection tests", () => {
@@ -70,12 +72,19 @@ describe("model provider configuration", () => {
           apiKey: "sk-real-key",
           model: "writer-pro",
           temperature: 0.75,
+          contextTokens: 1000000,
           maxTokens: 4000,
         },
         [{ role: "user", content: "写第一章" }],
       ),
     ).resolves.toBe("正文从场景开始。");
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    const requestBody = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body)) as {
+      max_tokens: number;
+      contextTokens?: number;
+    };
+    expect(requestBody.max_tokens).toBe(4000);
+    expect(requestBody.contextTokens).toBeUndefined();
   });
 
   it("does not retry non-rate-limit client errors", async () => {
