@@ -1319,7 +1319,7 @@ export function WritingWorkbench() {
               )}
             </ToolPanel>
 
-            <ToolPanel icon={<Sparkles size={18} />} title="章节闭环">
+            <ToolPanel icon={<Sparkles size={18} />} title="章节闭环" className="xl:col-span-2">
               <div className="grid gap-2 sm:grid-cols-[96px_1fr_120px]">
                 <input
                   className="input"
@@ -1834,9 +1834,19 @@ function StatusPill({ icon, label }: { icon: React.ReactNode; label: string }) {
   );
 }
 
-function ToolPanel({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+function ToolPanel({
+  icon,
+  title,
+  children,
+  className = "",
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <section className="tool-panel p-4">
+    <section className={`tool-panel p-4 ${className}`}>
       <div className="mb-3 flex items-center gap-2">
         <span className="accent-text">{icon}</span>
         <h2 className="tool-panel-title text-sm font-semibold">{title}</h2>
