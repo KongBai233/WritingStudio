@@ -421,6 +421,58 @@ describe("api error handling", () => {
     }
   });
 
+  it("syncs and loads local novel library folders through routes", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-api-"));
+    const savePath = join(root, "external");
+    const previousVaultRoot = process.env.WRITING_VAULT_ROOT;
+    process.env.WRITING_VAULT_ROOT = join(root, "internal");
+
+    try {
+      const store = createWorkspaceStore(process.env.WRITING_VAULT_ROOT);
+      const novel = await store.createNovel({
+        title: "Route Library Novel",
+        genre: "fantasy",
+        targetWords: 1200000,
+        logline: "A safe fixture for route library sync tests.",
+      });
+      const syncRoute = await import("../app/api/novels/[id]/library/sync/route");
+      const syncResponse = await syncRoute.POST(
+        new Request("http://localhost/api/novels/id/library/sync", {
+          method: "POST",
+          body: JSON.stringify({ savePath }),
+        }),
+        { params: Promise.resolve({ id: novel.slug }) },
+      );
+      const syncPayload = await syncResponse.json();
+
+      expect(syncResponse.status).toBe(200);
+      expect(syncPayload.data.libraryPath).toContain("Route Library Novel");
+      await expect(readFile(join(syncPayload.data.libraryPath, "00-项目索引", "项目索引.md"), "utf8")).resolves.toContain(
+        "Route Library Novel",
+      );
+
+      const loadRoute = await import("../app/api/novels/library/load/route");
+      const loadResponse = await loadRoute.POST(
+        new Request("http://localhost/api/novels/library/load", {
+          method: "POST",
+          body: JSON.stringify({ savePath, projectPath: syncPayload.data.libraryPath }),
+        }),
+      );
+      const loadPayload = await loadResponse.json();
+
+      expect(loadResponse.status).toBe(200);
+      expect(loadPayload.data.project.slug).toBe(novel.slug);
+      expect(loadPayload.data.snapshot.obsidianPath).toContain("09-Obsidian仓库");
+    } finally {
+      if (previousVaultRoot === undefined) {
+        delete process.env.WRITING_VAULT_ROOT;
+      } else {
+        process.env.WRITING_VAULT_ROOT = previousVaultRoot;
+      }
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
   it("lists local folders and outline files through the path picker route", async () => {
     const root = await mkdtemp(join(tmpdir(), "writing-api-"));
     await writeFile(join(root, "outline.md"), "story", "utf8");

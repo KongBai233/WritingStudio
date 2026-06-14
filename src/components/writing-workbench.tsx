@@ -52,7 +52,7 @@ type OutlineChapter = {
 
 type ImportedOutline = {
   novelSlug: string;
-  source: "TEXT" | "LOCAL_FILE";
+  source: "TEXT" | "LOCAL_FILE" | "LOCAL_PROJECT";
   outlineKind?: "CHAPTER_LIST" | "STORY_BIBLE";
   chapters: OutlineChapter[];
   storyBible?: string;
@@ -70,6 +70,33 @@ type OutlineAnalysis = {
   firstChapterGoal: string;
   canonFacts: string[];
   source: "outline-agent";
+};
+
+type LibraryTextSummary = {
+  title: string;
+  path: string;
+  relativePath: string;
+  excerpt: string;
+  updatedAt?: string;
+};
+
+type NovelLibrarySnapshot = {
+  novelSlug: string;
+  title: string;
+  libraryRoot: string;
+  libraryPath: string;
+  created: boolean;
+  outline?: LibraryTextSummary;
+  outlineJson?: ImportedOutline;
+  worldbuilding?: LibraryTextSummary;
+  characters?: LibraryTextSummary;
+  relationship?: LibraryTextSummary;
+  chapterPlans: LibraryTextSummary[];
+  storyLoops: LibraryTextSummary[];
+  chapters: LibraryTextSummary[];
+  reviews: LibraryTextSummary[];
+  obsidianPath: string;
+  scannedAt: string;
 };
 
 type ReviewIssue = {
@@ -376,6 +403,7 @@ export function WritingWorkbench() {
   const [agentConfig, setAgentConfig] = useState<AgentConfig>(defaultAgentConfig);
   const [skillLibrary, setSkillLibrary] = useState<SkillLibrary | null>(null);
   const [memorySnapshot, setMemorySnapshot] = useState<NovelMemorySnapshot | null>(null);
+  const [librarySnapshot, setLibrarySnapshot] = useState<NovelLibrarySnapshot | null>(null);
   const [busy, setBusy] = useState("");
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [novelsLoaded, setNovelsLoaded] = useState(false);
@@ -487,6 +515,10 @@ export function WritingWorkbench() {
 
   function createNovel(event: FormEvent) {
     event.preventDefault();
+    if (!savePath.trim()) {
+      addLog("本地保存路径缺失", "请先在模型 API 区域设置本地保存路径，平台会在该路径下创建作品库目录。");
+      return;
+    }
     run<NovelProject>(
       "创建作品",
       () => postJson("/api/novels", novelForm),
@@ -501,6 +533,7 @@ export function WritingWorkbench() {
         setSelfReviewReport(null);
         setSerialRun(null);
         setAcceptedChapter(null);
+        syncActiveLibrary(novel).then(() => refreshMemory(novel.slug)).catch((error: Error) => addLog("同步作品库失败", error.message));
       },
     );
   }
@@ -569,6 +602,7 @@ export function WritingWorkbench() {
           novelSlug: activeSlug,
           source: outlineSource,
           content: outlineInput,
+          savePath,
         }),
       (outline) => {
         setImportedOutline(outline);
@@ -579,6 +613,67 @@ export function WritingWorkbench() {
         if (outline.outlineKind !== "STORY_BIBLE" && first) {
           applyOutlineChapter(first);
         }
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
+      },
+    );
+  }
+
+  function applyLibrarySnapshot(snapshot: NovelLibrarySnapshot) {
+    setLibrarySnapshot(snapshot);
+    if (snapshot.outlineJson) {
+      setImportedOutline(snapshot.outlineJson);
+      if (snapshot.outlineJson.outlineKind === "STORY_BIBLE" && snapshot.outlineJson.analysis) {
+        applyOutlineAnalysis(snapshot.outlineJson.analysis);
+      } else {
+        const first = snapshot.outlineJson.chapters[0];
+        if (first) applyOutlineChapter(first);
+      }
+    } else if (snapshot.outline?.excerpt) {
+      setOutlineInput(snapshot.outline.excerpt);
+    }
+    if (snapshot.worldbuilding?.excerpt && !canonFact.trim()) {
+      setCanonFact(snapshot.worldbuilding.excerpt.slice(0, 1000));
+    }
+    const latestChapter = snapshot.chapters.at(-1);
+    if (latestChapter) {
+      setDraft(latestChapter.excerpt);
+      const match = latestChapter.relativePath.match(/chapter-(\d+)/i);
+      if (match) setChapterNumber(Number(match[1]));
+    }
+  }
+
+  async function syncActiveLibrary(novel: NovelProject, path = savePath) {
+    if (!path.trim()) {
+      throw new Error("请先设置本地保存路径。");
+    }
+    const snapshot = await postJson<NovelLibrarySnapshot>(`/api/novels/${novel.slug}/library/sync`, { savePath: path });
+    applyLibrarySnapshot(snapshot);
+    return snapshot;
+  }
+
+  function selectNovel(novel: NovelProject) {
+    setActiveNovel(novel);
+    setMemorySnapshot(null);
+    setChapterPlanMarkdown("");
+    setConfirmedChapterPlanMarkdown("");
+    setDraft("");
+    setReviewReport(null);
+    setSelfReviewReport(null);
+    setSerialRun(null);
+    setAcceptedChapter(null);
+    setLibrarySnapshot(null);
+    if (!savePath.trim()) {
+      addLog("作品库未同步", "请先设置本地保存路径，之后点击作品会自动同步并解析外部作品目录。");
+      return;
+    }
+    run<NovelLibrarySnapshot>(
+      "加载本地作品库",
+      () => postJson(`/api/novels/${novel.slug}/library/sync`, { savePath }),
+      (snapshot) => {
+        applyLibrarySnapshot(snapshot);
+        refreshMemory(novel.slug);
       },
     );
   }
@@ -743,6 +838,7 @@ export function WritingWorkbench() {
           novelSlug: activeSlug,
           chapterNumber,
           goal: chapterGoal,
+          savePath,
         }),
       (plan) => {
         setChapterPlanMarkdown(plan.markdown);
@@ -751,6 +847,9 @@ export function WritingWorkbench() {
         setSelfReviewReport(null);
         setSerialRun(null);
         setAcceptedChapter(null);
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -765,9 +864,13 @@ export function WritingWorkbench() {
           chapterNumber,
           goal: chapterGoal,
           plan: chapterPlanMarkdown,
+          savePath,
         }),
       (plan) => {
         setConfirmedChapterPlanMarkdown(plan.markdown);
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -786,6 +889,7 @@ export function WritingWorkbench() {
           plan: chapterPlanMarkdown,
           provider: providerConfig,
           agents,
+          savePath,
         }),
       (value) => {
         setDraft(value.content);
@@ -793,6 +897,9 @@ export function WritingWorkbench() {
         setSelfReviewReport(null);
         setSerialRun(null);
         setAcceptedChapter(null);
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -809,10 +916,14 @@ export function WritingWorkbench() {
           content: draft,
           provider: providerConfig,
           agents,
+          savePath,
         }),
       (report) => {
         setReviewReport(report);
         setAcceptedChapter(null);
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -829,9 +940,13 @@ export function WritingWorkbench() {
           content: draft,
           provider: providerConfig,
           agents,
+          savePath,
         }),
       (report) => {
         setSelfReviewReport(report);
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -848,12 +963,16 @@ export function WritingWorkbench() {
           content: draft,
           provider: providerConfig,
           agents,
+          savePath,
         }),
       (value) => {
         setDraft(value.content);
         if (value.review) setReviewReport(value.review);
         setAcceptedChapter(null);
         refreshMemory();
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -873,6 +992,7 @@ export function WritingWorkbench() {
           goal: chapterGoal,
           provider: providerConfig,
           agents,
+          savePath,
         }),
       (value) => {
         setSerialRun(value);
@@ -884,6 +1004,9 @@ export function WritingWorkbench() {
         }
         setAcceptedChapter(null);
         refreshMemory();
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -900,6 +1023,7 @@ export function WritingWorkbench() {
           content: draft,
           provider: providerConfig,
           agents,
+          savePath,
         }),
       (value) => {
         setDraft(value.content);
@@ -916,10 +1040,14 @@ export function WritingWorkbench() {
               content: value.content,
               provider: providerConfig,
               agents,
+              savePath,
             }),
           (report) => {
             setReviewReport(report);
             setAcceptedChapter(null);
+            if (activeNovel && savePath.trim()) {
+              syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+            }
           },
         );
       },
@@ -933,10 +1061,14 @@ export function WritingWorkbench() {
       () =>
         postJson(`/api/chapters/${chapterNumber}/accept`, {
           novelSlug: activeSlug,
+          savePath,
         }),
       (accepted) => {
         setAcceptedChapter(accepted);
         refreshMemory();
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -963,6 +1095,7 @@ export function WritingWorkbench() {
       () =>
         postJson(`/api/novels/${activeSlug}/complete`, {
           summary: retrospective,
+          savePath,
         }),
       (completed) => {
         const updateStatus = (novel: NovelProject): NovelProject =>
@@ -970,6 +1103,9 @@ export function WritingWorkbench() {
         setNovels((items) => items.map(updateStatus));
         setActiveNovel((novel) => (novel ? updateStatus(novel) : novel));
         refreshMemory();
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(updateStatus(activeNovel)).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
       },
     );
   }
@@ -981,8 +1117,14 @@ export function WritingWorkbench() {
       () =>
         postJson(`/api/novels/${activeSlug}/retrospective`, {
           notes: retrospective,
+          savePath,
         }),
-      () => refreshMemory(),
+      () => {
+        refreshMemory();
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
+      },
     );
   }
 
@@ -1064,17 +1206,7 @@ export function WritingWorkbench() {
                           ? "border-cyan-200/70 bg-cyan-200/14 text-cyan-50 shadow-[0_0_24px_rgba(125,252,226,0.14)]"
                           : "border-cyan-200/15 bg-[#061217]/70 text-[#dcefeb] hover:border-cyan-200/40 hover:bg-cyan-200/8"
                       }`}
-                      onClick={() => {
-                        setActiveNovel(novel);
-                        setMemorySnapshot(null);
-                        setChapterPlanMarkdown("");
-                        setConfirmedChapterPlanMarkdown("");
-                        setDraft("");
-                        setReviewReport(null);
-                        setSelfReviewReport(null);
-                        setSerialRun(null);
-                        setAcceptedChapter(null);
-                      }}
+                      onClick={() => selectNovel(novel)}
                     >
                       <span
                         className={`absolute inset-y-2 left-0 w-0.5 rounded-full ${
@@ -1089,6 +1221,9 @@ export function WritingWorkbench() {
                           {novelStatusLabel[novel.status]}
                         </span>
                       </span>
+                      {librarySnapshot?.novelSlug === novel.slug && (
+                        <span className="muted-text mt-2 block truncate text-[11px]">{librarySnapshot.libraryPath}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -1579,6 +1714,50 @@ export function WritingWorkbench() {
                 保存模型配置
               </button>
             </div>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  if (!activeNovel) return;
+                  run<NovelLibrarySnapshot>(
+                    "同步当前作品库",
+                    () => postJson(`/api/novels/${activeNovel.slug}/library/sync`, { savePath }),
+                    applyLibrarySnapshot,
+                  );
+                }}
+                disabled={!activeNovel || !savePath.trim() || Boolean(busy)}
+              >
+                同步当前作品库
+              </button>
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  run<{ project: NovelProject; snapshot: NovelLibrarySnapshot }>(
+                    "加载本地作品库",
+                    () => postJson("/api/novels/library/load", { savePath, novelSlug: activeSlug }),
+                    ({ project, snapshot }) => {
+                      setNovels((items) => [project, ...items.filter((item) => item.slug !== project.slug)]);
+                      setActiveNovel(project);
+                      applyLibrarySnapshot(snapshot);
+                      refreshMemory(project.slug);
+                    },
+                  );
+                }}
+                disabled={!activeSlug || !savePath.trim() || Boolean(busy)}
+              >
+                加载本地作品库
+              </button>
+            </div>
+            {librarySnapshot && (
+              <div className="data-card mt-2 rounded-md px-3 py-2 text-xs leading-5">
+                <p className="font-semibold text-[#e8f5f1]">本地作品目录</p>
+                <p className="soft-text mt-1 break-all">{librarySnapshot.libraryPath}</p>
+                <p className="muted-text mt-1">
+                  大纲 {librarySnapshot.outline ? "已识别" : "未识别"} · 正文 {librarySnapshot.chapters.length} · 审稿{" "}
+                  {librarySnapshot.reviews.length}
+                </p>
+              </div>
+            )}
             {providerConnectionNotice && (
               <p
                 className={`mt-2 rounded-md border px-3 py-2 text-xs leading-5 ${

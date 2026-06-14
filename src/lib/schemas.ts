@@ -79,6 +79,7 @@ export const ChapterPlanInputSchema = z.object({
   novelSlug: z.string().trim().min(1),
   chapterNumber: z.coerce.number().int().min(1),
   goal: z.string().trim().min(1).max(1000),
+  savePath: z.string().trim().optional(),
 });
 
 export const ChapterDraftInputSchema = ChapterPlanInputSchema.extend({
@@ -97,6 +98,7 @@ export const ChapterActionSchema = z.object({
   content: z.string().trim().min(1),
   provider: ProviderConfigSchema.optional(),
   agents: AgentOverridesSchema.optional(),
+  savePath: z.string().trim().optional(),
 });
 
 export const SerialChaptersInputSchema = z.object({
@@ -106,27 +108,42 @@ export const SerialChaptersInputSchema = z.object({
   goal: z.string().trim().min(1).max(1000),
   provider: ProviderConfigSchema.optional(),
   agents: AgentOverridesSchema.optional(),
+  savePath: z.string().trim().optional(),
 });
 
 export const OutlineImportSchema = z.object({
   novelSlug: z.string().trim().min(1),
   source: z.enum(["TEXT", "LOCAL_FILE", "LOCAL_PROJECT"]),
   content: z.string().trim().min(1).max(200000),
+  savePath: z.string().trim().optional(),
 });
 
 export const ChapterAcceptSchema = z.object({
   novelSlug: z.string().trim().min(1),
   chapterNumber: z.coerce.number().int().min(1),
+  savePath: z.string().trim().optional(),
 });
 
 export const CompleteNovelSchema = z.object({
   novelSlug: z.string().trim().min(1),
   summary: z.string().trim().max(2000).optional(),
+  savePath: z.string().trim().optional(),
 });
 
 export const RetrospectiveInputSchema = z.object({
   novelSlug: z.string().trim().min(1),
   notes: z.string().trim().min(1).max(6000),
+  savePath: z.string().trim().optional(),
+});
+
+export const NovelLibrarySyncSchema = z.object({
+  savePath: z.string().trim().min(1),
+});
+
+export const NovelLibraryLoadSchema = z.object({
+  savePath: z.string().trim().min(1),
+  projectPath: z.string().trim().min(1).optional(),
+  novelSlug: z.string().trim().min(1).optional(),
 });
 
 export const CanonFactInputSchema = z.object({
@@ -146,3 +163,5 @@ export type AppConfigInput = z.infer<typeof AppConfigSchema>;
 export type AgentConfigInput = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
 export type OutlineImportInput = z.infer<typeof OutlineImportSchema>;
+export type NovelLibrarySyncInput = z.infer<typeof NovelLibrarySyncSchema>;
+export type NovelLibraryLoadInput = z.infer<typeof NovelLibraryLoadSchema>;

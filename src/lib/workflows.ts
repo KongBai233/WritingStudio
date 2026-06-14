@@ -24,6 +24,7 @@ import { callOpenAICompatible, redactProviderConfig, resolveProviderConfig, type
 import { resolveAgentRuntime, type AgentRuntime } from "./agents";
 import { createWorkspaceStore } from "./storage";
 import { buildSkillPrompt } from "./skills";
+import { mirrorOutlineToLibrary, mirrorTextToLibrary } from "./novel-library";
 
 type WorkspaceStore = ReturnType<typeof createWorkspaceStore>;
 
@@ -318,6 +319,19 @@ function chapterStem(chapterNumber: number) {
 
 async function readProject(store: WorkspaceStore, novelSlug: string): Promise<NovelProject> {
   return store.readJson<NovelProject>(["Novels", novelSlug, "project.json"]);
+}
+
+async function mirrorIfConfigured(
+  store: WorkspaceStore,
+  novelSlug: string,
+  savePath: string | undefined,
+  folderName: Parameters<typeof mirrorTextToLibrary>[2],
+  fileName: string,
+  content: string,
+) {
+  if (!savePath?.trim()) return;
+  const project = await readProject(store, novelSlug);
+  await mirrorTextToLibrary(project, savePath, folderName, fileName, content);
 }
 
 async function writeProject(store: WorkspaceStore, project: NovelProject) {
@@ -1087,11 +1101,28 @@ export async function optimizeChapter(store: WorkspaceStore, input: unknown): Pr
   ].join("\n");
   await store.writeText(["Novels", data.novelSlug, "Chapters", `${chapterStem(data.chapterNumber)}.optimized.md`], content);
   await store.writeText(["Novels", data.novelSlug, "Chapters", chapterName(data.chapterNumber)], optimizedResult.optimized);
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "07-章节正文",
+    chapterName(data.chapterNumber),
+    optimizedResult.optimized,
+  );
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "08-审稿与优化",
+    `${chapterStem(data.chapterNumber)}.optimized.md`,
+    content,
+  );
   const review = await runChapterReview(store, {
     novelSlug: data.novelSlug,
     chapterNumber: data.chapterNumber,
     content: optimizedResult.optimized,
     agents: data.agents,
+    savePath: data.savePath,
   });
   return { novelSlug: data.novelSlug, chapterNumber: data.chapterNumber, content, review };
 }
@@ -1476,7 +1507,7 @@ function inferCanonFacts(text: string) {
 
 export async function importNovelOutline(store: WorkspaceStore, input: unknown): Promise<ImportedOutline> {
   const data = OutlineImportSchema.parse(input);
-  await readProject(store, data.novelSlug);
+  const project = await readProject(store, data.novelSlug);
   const text =
     data.source === "LOCAL_FILE"
       ? await readLocalOutline(data.content)
@@ -1497,8 +1528,21 @@ export async function importNovelOutline(store: WorkspaceStore, input: unknown):
     ...(outlineKind === "STORY_BIBLE" ? { storyBible: text.slice(0, 20000), analysis: analyzeStoryBible(text) } : {}),
     importedAt: new Date().toISOString(),
   };
+  const markdown = renderImportedOutlineMarkdown(outline);
   await store.writeJson(["Novels", data.novelSlug, "Outlines", "current.json"], outline);
-  await store.writeText(["Novels", data.novelSlug, "Outlines", "current.md"], renderImportedOutlineMarkdown(outline));
+  await store.writeText(["Novels", data.novelSlug, "Outlines", "current.md"], markdown);
+  if (data.savePath?.trim()) {
+    await mirrorOutlineToLibrary(project, data.savePath, markdown, outline);
+    if (outline.outlineKind === "STORY_BIBLE" && outline.analysis) {
+      await mirrorTextToLibrary(
+        project,
+        data.savePath,
+        "02-世界观设定",
+        "worldbuilding.md",
+        [`# 世界观设定`, "", ...(outline.analysis.canonFacts.length ? outline.analysis.canonFacts : ["待继续解析。"]).map((item) => `- ${item}`)].join("\n"),
+      );
+    }
+  }
   return outline;
 }
 
@@ -1985,6 +2029,14 @@ export async function createChapterPlan(store: WorkspaceStore, input: unknown): 
 
   await store.writeJson(["Novels", data.novelSlug, "Chapters", `${chapterStem(data.chapterNumber)}.plan.draft.json`], plan);
   await store.writeText(["Novels", data.novelSlug, "Chapters", `${chapterStem(data.chapterNumber)}.plan.draft.md`], plan.markdown);
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "05-分卷与章节规划",
+    `${chapterStem(data.chapterNumber)}.plan.draft.md`,
+    plan.markdown,
+  );
   return plan;
 }
 
@@ -2016,6 +2068,14 @@ export async function confirmChapterPlan(store: WorkspaceStore, input: unknown):
 
   await store.writeJson(["Novels", data.novelSlug, "Chapters", `${chapterStem(data.chapterNumber)}.plan.json`], confirmed);
   await store.writeText(["Novels", data.novelSlug, "Chapters", `${chapterStem(data.chapterNumber)}.plan.md`], confirmed.markdown);
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "05-分卷与章节规划",
+    `${chapterStem(data.chapterNumber)}.plan.md`,
+    confirmed.markdown,
+  );
   return confirmed;
 }
 
@@ -2114,6 +2174,14 @@ export async function createChapterDraft(store: WorkspaceStore, input: unknown):
       ].join("\n");
 
   await store.writeText(["Novels", data.novelSlug, "Chapters", chapterName(data.chapterNumber)], content);
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "07-章节正文",
+    chapterName(data.chapterNumber),
+    content,
+  );
   await store.appendText(
     ["Novels", data.novelSlug, "Canon", "facts.jsonl"],
     `${JSON.stringify({ chapter: data.chapterNumber, fact: data.goal, known_by: ["主角"] })}\n`,
@@ -2241,6 +2309,25 @@ export async function runChapterReview(
       ...report.suggestions.map((item) => `- ${item}`),
     ].join("\n"),
   );
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "08-审稿与优化",
+    `${chapterStem(data.chapterNumber)}.review.md`,
+    [
+      `# Chapter ${data.chapterNumber} review`,
+      "",
+      `- status: ${report.status}`,
+      `- score: ${report.score}`,
+      "",
+      "## Required Fixes",
+      ...(report.requiredFixes.length ? report.requiredFixes : ["None"]).map((item) => `- ${item}`),
+      "",
+      "## Suggestions",
+      ...report.suggestions.map((item) => `- ${item}`),
+    ].join("\n"),
+  );
   await appendBlockedReviewLearning(store, data, report);
   await updateProjectStatusUnlessComplete(store, data.novelSlug, "REVIEWING");
 
@@ -2361,6 +2448,21 @@ export async function runChapterSelfReview(store: WorkspaceStore, input: unknown
       ...report.improvements.map((item) => `- ${item}`),
     ].join("\n"),
   );
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "08-审稿与优化",
+    `${chapterStem(data.chapterNumber)}.self-review.md`,
+    [
+      `# Chapter ${data.chapterNumber} self review`,
+      "",
+      `- score: ${report.score}`,
+      "",
+      "## Improvements",
+      ...report.improvements.map((item) => `- ${item}`),
+    ].join("\n"),
+  );
   return report;
 }
 
@@ -2467,6 +2569,20 @@ export async function acceptChapterAfterReview(
     ["Novels", data.novelSlug, "Chapters", `${chapterStem(data.chapterNumber)}.accepted.json`],
     accepted,
   );
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "06-故事闭环",
+    `${chapterStem(data.chapterNumber)}.accepted.md`,
+    [
+      `# Chapter ${data.chapterNumber} story loop`,
+      "",
+      `- status: ${accepted.status}`,
+      `- reviewScore: ${accepted.reviewScore}`,
+      `- acceptedAt: ${accepted.acceptedAt}`,
+    ].join("\n"),
+  );
   await store.appendText(
     ["Novels", data.novelSlug, "Canon", "progression.jsonl"],
     `${JSON.stringify({
@@ -2519,6 +2635,23 @@ export async function completeNovel(store: WorkspaceStore, input: unknown): Prom
       `- 已接受章节：${acceptedChapters}`,
       `- 完本时间：${completedAt}`,
       data.summary ? `- 摘要：${data.summary}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  );
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "10-复盘沉淀",
+    "Completion.md",
+    [
+      `# ${project.title} completion`,
+      "",
+      `- status: ${completed.status}`,
+      `- acceptedChapters: ${acceptedChapters}`,
+      `- completedAt: ${completedAt}`,
+      data.summary ? `- summary: ${data.summary}` : "",
     ]
       .filter(Boolean)
       .join("\n"),
@@ -2605,11 +2738,20 @@ export async function reviseChapter(store: WorkspaceStore, input: unknown): Prom
     ...(suggestions.length ? suggestions.map((item) => `- ${item}`) : ["- 无已记录建议。"]),
   ].join("\n");
   await store.writeText(["Novels", data.novelSlug, "Chapters", chapterName(data.chapterNumber)], content);
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "07-章节正文",
+    chapterName(data.chapterNumber),
+    content,
+  );
   const review = await runChapterReview(store, {
     novelSlug: data.novelSlug,
     chapterNumber: data.chapterNumber,
     content: revisedProse,
     agents: data.agents,
+    savePath: data.savePath,
   });
   return { novelSlug: data.novelSlug, chapterNumber: data.chapterNumber, content, review };
 }
@@ -2653,12 +2795,14 @@ export async function runSerialChapters(store: WorkspaceStore, input: unknown): 
       novelSlug: data.novelSlug,
       chapterNumber,
       goal: chapterGoal,
+      savePath: data.savePath,
     });
     await confirmChapterPlan(store, {
       novelSlug: data.novelSlug,
       chapterNumber,
       goal: chapterGoal,
       plan: plan.markdown,
+      savePath: data.savePath,
     });
     const draft = await createChapterDraft(store, {
       novelSlug: data.novelSlug,
@@ -2667,6 +2811,7 @@ export async function runSerialChapters(store: WorkspaceStore, input: unknown): 
       plan: plan.markdown,
       provider: data.provider,
       agents: data.agents,
+      savePath: data.savePath,
     });
     const serialContent = [
       draft.content,
@@ -2676,12 +2821,21 @@ export async function runSerialChapters(store: WorkspaceStore, input: unknown): 
       `- Run chapter: ${offset + 1}/${data.chapterCount}`,
     ].join("\n");
     await store.writeText(["Novels", data.novelSlug, "Chapters", chapterName(chapterNumber)], serialContent);
+    await mirrorIfConfigured(
+      store,
+      data.novelSlug,
+      data.savePath,
+      "07-章节正文",
+      chapterName(chapterNumber),
+      serialContent,
+    );
     const selfReview = await runChapterSelfReview(store, {
       novelSlug: data.novelSlug,
       chapterNumber,
       content: draft.content,
       provider: data.provider,
       agents: data.agents,
+      savePath: data.savePath,
     });
     const review = await runChapterReview(store, {
       novelSlug: data.novelSlug,
@@ -2689,6 +2843,7 @@ export async function runSerialChapters(store: WorkspaceStore, input: unknown): 
       content: draft.content,
       provider: data.provider,
       agents: data.agents,
+      savePath: data.savePath,
     });
     await autoAcceptSerialChapter(store, data.novelSlug, chapterNumber, review);
     chapters.push({
@@ -2738,6 +2893,14 @@ export async function writeNovelRetrospective(store: WorkspaceStore, input: unkn
   ].join("\n");
 
   await store.writeText(["Novels", data.novelSlug, "Retrospectives", `${new Date().toISOString().slice(0, 10)}.md`], markdown);
+  await mirrorIfConfigured(
+    store,
+    data.novelSlug,
+    data.savePath,
+    "10-复盘沉淀",
+    `${new Date().toISOString().slice(0, 10)}.md`,
+    markdown,
+  );
   await store.appendText(
     ["Common", "Common Mistakes.md"],
     [
