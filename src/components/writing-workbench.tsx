@@ -99,6 +99,31 @@ type NovelLibrarySnapshot = {
   scannedAt: string;
 };
 
+type StoryArcSegment = {
+  index: number;
+  arcType: "MAIN" | "SIDE";
+  title: string;
+  chapterStart: number;
+  chapterEnd: number;
+  mainline: string;
+  sidelines: string[];
+  setup: string[];
+  turn: string[];
+  payoff: string[];
+  nextHook: string;
+};
+
+type StoryArcPlan = {
+  startChapter: number;
+  chaptersPerSegment: number;
+  segmentCount: number;
+  nextStartChapter: number;
+  mainline: string;
+  sidelines: string[];
+  segments: StoryArcSegment[];
+  markdown: string;
+};
+
 type ReviewIssue = {
   severity: "P0" | "P1" | "P2";
   message: string;
@@ -390,6 +415,9 @@ export function WritingWorkbench() {
   const [acceptedChapter, setAcceptedChapter] = useState<AcceptedChapter | null>(null);
   const [serialChapterCount, setSerialChapterCount] = useState(3);
   const [serialRun, setSerialRun] = useState<SerialRunResult | null>(null);
+  const [arcChaptersPerSegment, setArcChaptersPerSegment] = useState(20);
+  const [arcSegmentCount, setArcSegmentCount] = useState(1);
+  const [storyArcPlan, setStoryArcPlan] = useState<StoryArcPlan | null>(null);
   const [retrospective, setRetrospective] = useState("第一卷节奏偏慢，人物声纹在第三章后变稳定。");
   const [canonFact, setCanonFact] = useState("主角不能读古代文字。");
   const [canonKnownBy, setCanonKnownBy] = useState("主角");
@@ -1011,6 +1039,28 @@ export function WritingWorkbench() {
     );
   }
 
+  function generateStoryArcs() {
+    if (!activeSlug) return;
+    run<StoryArcPlan>(
+      "生成主线支线闭环",
+      () =>
+        postJson("/api/story-arcs/plan", {
+          novelSlug: activeSlug,
+          chaptersPerSegment: arcChaptersPerSegment,
+          segmentCount: arcSegmentCount,
+          savePath,
+        }),
+      (plan) => {
+        setStoryArcPlan(plan);
+        setChapterNumber(plan.nextStartChapter);
+        setChapterGoal(plan.segments.at(-1)?.nextHook ?? chapterGoal);
+        if (activeNovel && savePath.trim()) {
+          syncActiveLibrary(activeNovel).catch((error: Error) => addLog("同步作品库失败", error.message));
+        }
+      },
+    );
+  }
+
   function reviseDraft() {
     if (!activeSlug || !draft) return;
     const providerConfig = useModel ? provider : undefined;
@@ -1499,6 +1549,101 @@ export function WritingWorkbench() {
                   }}
                   aria-label="连载章节数"
                 />
+              </div>
+              <div className="data-card mt-3 rounded-md px-3 py-3">
+                <div className="grid gap-2 md:grid-cols-[120px_120px_1fr_160px]">
+                  <FieldShell label="每段章节">
+                    <input
+                      className="input"
+                      type="number"
+                      min={5}
+                      max={100}
+                      value={arcChaptersPerSegment}
+                      onChange={(event) => {
+                        const value = Math.trunc(Number(event.target.value)) || 20;
+                        setArcChaptersPerSegment(Math.min(100, Math.max(5, value)));
+                      }}
+                      aria-label="每段闭环章节数"
+                    />
+                  </FieldShell>
+                  <FieldShell label="连续段数">
+                    <input
+                      className="input"
+                      type="number"
+                      min={1}
+                      max={10}
+                      value={arcSegmentCount}
+                      onChange={(event) => {
+                        const value = Math.trunc(Number(event.target.value)) || 1;
+                        setArcSegmentCount(Math.min(10, Math.max(1, value)));
+                      }}
+                      aria-label="连续闭环段数"
+                    />
+                  </FieldShell>
+                  <p className="soft-text text-xs leading-5">
+                    从整本书总纲连续拆主线/支线闭环。上一段完成后，下一次会接着 latest 的下一章继续。
+                  </p>
+                  <button
+                    className="secondary-button"
+                    onClick={generateStoryArcs}
+                    disabled={!activeSlug || Boolean(busy)}
+                  >
+                    生成后续闭环
+                  </button>
+                </div>
+                {storyArcPlan && (
+                  <div className="mt-3 grid gap-2 lg:grid-cols-[0.8fr_1.2fr]">
+                    <div className="rounded-md border border-cyan-200/15 bg-[#041016] px-3 py-2">
+                      <p className="muted-text text-xs font-semibold">主线</p>
+                      <p className="soft-text mt-1 line-clamp-4 text-xs leading-5">{storyArcPlan.mainline}</p>
+                      <p className="muted-text mt-2 text-xs font-semibold">支线池</p>
+                      <ul className="soft-text mt-1 space-y-1 text-xs leading-5">
+                        {storyArcPlan.sidelines.slice(0, 5).map((item) => (
+                          <li key={item}>- {item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="grid max-h-52 gap-2 overflow-auto pr-1">
+                      {storyArcPlan.segments.map((segment) => (
+                        <button
+                          key={`${segment.chapterStart}-${segment.chapterEnd}`}
+                          type="button"
+                          className="data-card rounded-md px-3 py-2 text-left"
+                          onClick={() => {
+                            setChapterNumber(segment.chapterStart);
+                            setChapterGoal(`${segment.title}：${segment.mainline}`);
+                            resetChapterOutputs();
+                          }}
+                        >
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold text-[#e8f5f1]">
+                              {segment.chapterStart}-{segment.chapterEnd} · {segment.title}
+                            </span>
+                            <span className="rounded border border-cyan-200/15 bg-cyan-200/8 px-2 py-0.5 text-[11px] text-cyan-100">
+                              {segment.arcType === "MAIN" ? "主线" : "支线"}
+                            </span>
+                          </span>
+                          <span className="soft-text mt-1 line-clamp-2 block text-xs leading-5">{segment.nextHook}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {!storyArcPlan && librarySnapshot?.storyLoops.length ? (
+                  <div className="mt-3 grid gap-2 md:grid-cols-2">
+                    {librarySnapshot.storyLoops.slice(0, 4).map((loop) => (
+                      <button
+                        key={loop.relativePath}
+                        type="button"
+                        className="data-card rounded-md px-3 py-2 text-left"
+                        onClick={() => setChapterGoal(loop.excerpt.slice(0, 500))}
+                      >
+                        <span className="block text-sm font-semibold text-[#e8f5f1]">{loop.title}</span>
+                        <span className="soft-text mt-1 line-clamp-2 block text-xs leading-5">{loop.excerpt}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
               <div className="mt-3 grid gap-2 sm:grid-cols-4 xl:grid-cols-8">
                 <button className="secondary-button" onClick={planChapter} disabled={!activeSlug || Boolean(busy)}>

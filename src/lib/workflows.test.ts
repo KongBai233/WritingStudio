@@ -21,6 +21,7 @@ import {
   runChapterSelfReview,
   runSerialChapters,
   importNovelOutline,
+  createStoryArcPlan,
   searchReferenceCandidates,
   writeNovelRetrospective,
 } from "./workflows";
@@ -1596,6 +1597,60 @@ describe("writing workflows", () => {
       expect(plan.markdown).toContain("Imported Story Bible");
       expect(plan.markdown).toContain("武魂大陆");
       expect(plan.markdown).toContain("李白武魂");
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+
+  it("continues story arc loop planning across mainline and sidelines", async () => {
+    const root = await mkdtemp(join(tmpdir(), "writing-workflow-"));
+    const savePath = join(root, "external");
+    const store = createWorkspaceStore(join(root, "internal"));
+
+    try {
+      const novel = await store.createNovel({
+        title: "Arc Loop Novel",
+        genre: "玄幻",
+        targetWords: 1000000,
+        logline: "林逸觉醒华夏武魂系统并冲破武魂大陆旧秩序。",
+      });
+      await importNovelOutline(store, {
+        novelSlug: novel.slug,
+        source: "TEXT",
+        content: [
+          "一、核心设定与世界观",
+          "世界背景：武魂大陆。",
+          "宿敌：理念相反的天才魂师。",
+          "伙伴：不同天赋的年轻魂师组成团队。",
+          "红颜知己：能并肩作战的女性角色。",
+          "第五卷：创造新世界（701-1000章）",
+          "终局：破碎虚空，创造新世界。",
+        ].join("\n"),
+        savePath,
+      });
+
+      const first = await createStoryArcPlan(store, {
+        novelSlug: novel.slug,
+        chaptersPerSegment: 20,
+        segmentCount: 1,
+        savePath,
+      });
+      const second = await createStoryArcPlan(store, {
+        novelSlug: novel.slug,
+        chaptersPerSegment: 20,
+        segmentCount: 1,
+        savePath,
+      });
+
+      expect(first.segments[0]).toMatchObject({ chapterStart: 1, chapterEnd: 20 });
+      expect(second.segments[0]).toMatchObject({ chapterStart: 21, chapterEnd: 40 });
+      expect(first.sidelines.join("\n")).toContain("伙伴");
+      await expect(
+        store.readText(["Novels", novel.slug, "Story Arcs", "arc-0001-0020.md"]),
+      ).resolves.toContain("主线/支线闭环规划");
+      const externalFiles = await readdir(join(savePath, "Arc Loop Novel", "06-故事闭环"));
+      expect(externalFiles).toContain("arc-0001-0020.md");
+      expect(externalFiles).toContain("主线支线索引.md");
     } finally {
       await rm(root, { force: true, recursive: true });
     }

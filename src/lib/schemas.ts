@@ -118,6 +118,14 @@ export const OutlineImportSchema = z.object({
   savePath: z.string().trim().optional(),
 });
 
+export const StoryArcPlanInputSchema = z.object({
+  novelSlug: z.string().trim().min(1),
+  startChapter: z.coerce.number().int().min(1).optional(),
+  chaptersPerSegment: z.coerce.number().int().min(5).max(100).default(20),
+  segmentCount: z.coerce.number().int().min(1).max(10).default(1),
+  savePath: z.string().trim().optional(),
+});
+
 export const ChapterAcceptSchema = z.object({
   novelSlug: z.string().trim().min(1),
   chapterNumber: z.coerce.number().int().min(1),
@@ -163,5 +171,6 @@ export type AppConfigInput = z.infer<typeof AppConfigSchema>;
 export type AgentConfigInput = z.infer<typeof AgentConfigSchema>;
 export type AgentRole = z.infer<typeof AgentRoleSchema>;
 export type OutlineImportInput = z.infer<typeof OutlineImportSchema>;
+export type StoryArcPlanInput = z.infer<typeof StoryArcPlanInputSchema>;
 export type NovelLibrarySyncInput = z.infer<typeof NovelLibrarySyncSchema>;
 export type NovelLibraryLoadInput = z.infer<typeof NovelLibraryLoadSchema>;

@@ -16,6 +16,7 @@ import {
   RetrospectiveInputSchema,
   OutlineImportSchema,
   SerialChaptersInputSchema,
+  StoryArcPlanInputSchema,
   type NovelProject,
   type ProviderConfigInput,
 } from "./schemas";
@@ -126,6 +127,33 @@ export type ImportedOutline = {
   storyBible?: string;
   analysis?: OutlineAnalysis;
   importedAt: string;
+};
+
+export type StoryArcSegment = {
+  index: number;
+  arcType: "MAIN" | "SIDE";
+  title: string;
+  chapterStart: number;
+  chapterEnd: number;
+  mainline: string;
+  sidelines: string[];
+  setup: string[];
+  turn: string[];
+  payoff: string[];
+  nextHook: string;
+};
+
+export type StoryArcPlan = {
+  novelSlug: string;
+  startChapter: number;
+  chaptersPerSegment: number;
+  segmentCount: number;
+  nextStartChapter: number;
+  mainline: string;
+  sidelines: string[];
+  segments: StoryArcSegment[];
+  markdown: string;
+  createdAt: string;
 };
 
 type ChapterSummary = {
@@ -1592,6 +1620,198 @@ function renderImportedOutlineMarkdown(outline: ImportedOutline) {
       "",
     ]),
   ].join("\n");
+}
+
+export async function createStoryArcPlan(store: WorkspaceStore, input: unknown): Promise<StoryArcPlan> {
+  const data = StoryArcPlanInputSchema.parse(input);
+  const project = await readProject(store, data.novelSlug);
+  const outline = await store
+    .readJson<ImportedOutline>(["Novels", data.novelSlug, "Outlines", "current.json"])
+    .catch(() => undefined);
+  const previous = await readLatestStoryArcPlan(store, data.novelSlug);
+  const startChapter = data.startChapter ?? previous?.nextStartChapter ?? 1;
+  const chaptersPerSegment = data.chaptersPerSegment;
+  const sourceText = outline?.storyBible || outline?.chapters.map((chapter) => `${chapter.title}\n${chapter.goal}`).join("\n\n") || project.logline;
+  const totalChapters = outline?.analysis?.chapterCount || inferChapterCount(sourceText) || Math.max(project.targetWords / 3000, startChapter + chaptersPerSegment);
+  const mainline = inferMainline(sourceText, project);
+  const sidelines = inferSidelines(sourceText);
+  const segments = Array.from({ length: data.segmentCount }, (_, offset) =>
+    buildStoryArcSegment({
+      index: previous ? previous.segments.length + offset + 1 : offset + 1,
+      startChapter: startChapter + offset * chaptersPerSegment,
+      chaptersPerSegment,
+      totalChapters,
+      sourceText,
+      mainline,
+      sidelines,
+    }),
+  );
+  const plan: StoryArcPlan = {
+    novelSlug: data.novelSlug,
+    startChapter,
+    chaptersPerSegment,
+    segmentCount: data.segmentCount,
+    nextStartChapter: segments.at(-1)?.chapterEnd ? segments.at(-1)!.chapterEnd + 1 : startChapter,
+    mainline,
+    sidelines,
+    segments,
+    markdown: "",
+    createdAt: new Date().toISOString(),
+  };
+  plan.markdown = renderStoryArcPlanMarkdown(project, plan);
+  const stem = `arc-${startChapter.toString().padStart(4, "0")}-${(plan.nextStartChapter - 1).toString().padStart(4, "0")}`;
+  await store.writeJson(["Novels", data.novelSlug, "Story Arcs", `${stem}.json`], plan);
+  await store.writeText(["Novels", data.novelSlug, "Story Arcs", `${stem}.md`], plan.markdown);
+  await store.writeText(["Novels", data.novelSlug, "Story Arcs", "latest.json"], `${JSON.stringify(plan, null, 2)}\n`);
+  if (data.savePath?.trim()) {
+    await mirrorTextToLibrary(project, data.savePath, "06-故事闭环", `${stem}.md`, plan.markdown);
+    await mirrorTextToLibrary(project, data.savePath, "06-故事闭环", "主线支线索引.md", renderStoryArcIndexMarkdown(plan));
+  }
+  return plan;
+}
+
+async function readLatestStoryArcPlan(store: WorkspaceStore, novelSlug: string) {
+  return store.readJson<StoryArcPlan>(["Novels", novelSlug, "Story Arcs", "latest.json"]).catch(() => undefined);
+}
+
+function buildStoryArcSegment({
+  index,
+  startChapter,
+  chaptersPerSegment,
+  totalChapters,
+  sourceText,
+  mainline,
+  sidelines,
+}: {
+  index: number;
+  startChapter: number;
+  chaptersPerSegment: number;
+  totalChapters: number;
+  sourceText: string;
+  mainline: string;
+  sidelines: string[];
+}): StoryArcSegment {
+  const chapterEnd = Math.min(startChapter + chaptersPerSegment - 1, Math.max(startChapter, Math.round(totalChapters)));
+  const progress = Math.min(0.98, startChapter / Math.max(totalChapters, 1));
+  const activeSidelines = sidelines.slice(index % 2, index % 2 + 2);
+  const arcType: StoryArcSegment["arcType"] = index % 3 === 2 && activeSidelines.length ? "SIDE" : "MAIN";
+  const seed = pickStorySeed(sourceText, index);
+  const title = arcType === "MAIN" ? `主线闭环 ${startChapter}-${chapterEnd}` : `支线闭环 ${startChapter}-${chapterEnd}`;
+  return {
+    index,
+    arcType,
+    title,
+    chapterStart: startChapter,
+    chapterEnd,
+    mainline: `${mainline}（本段推进 ${(progress * 100).toFixed(0)}% 附近的阶段目标：${seed}）`,
+    sidelines: activeSidelines.length ? activeSidelines : ["人物关系支线：用一场误会、合作或交换让角色关系发生可记录变化。"],
+    setup: [
+      `第 ${startChapter} 章前后抛出本段核心问题：${seed}`,
+      "明确主角当下代价、资源限制和不能立刻解决的阻碍。",
+    ],
+    turn: [
+      `第 ${Math.max(startChapter, Math.floor((startChapter + chapterEnd) / 2))} 章制造反转：旧答案失效，主线或支线必须换解法。`,
+      "让至少一个配角的选择改变主角计划，避免单线平推。",
+    ],
+    payoff: [
+      `第 ${chapterEnd} 章回收本段最早承诺，给出阶段胜利或代价。`,
+      "保留一个更高层级的未解问题，作为下一段入口。",
+    ],
+    nextHook: `下一段从第 ${chapterEnd + 1} 章进入：把本段回收后的代价转化为新冲突。`,
+  };
+}
+
+function renderStoryArcPlanMarkdown(project: NovelProject, plan: StoryArcPlan) {
+  return [
+    `# ${project.title} 主线/支线闭环规划`,
+    "",
+    `- startChapter: ${plan.startChapter}`,
+    `- chaptersPerSegment: ${plan.chaptersPerSegment}`,
+    `- nextStartChapter: ${plan.nextStartChapter}`,
+    "",
+    "## 主线",
+    plan.mainline,
+    "",
+    "## 支线池",
+    ...plan.sidelines.map((item) => `- ${item}`),
+    "",
+    ...plan.segments.flatMap((segment) => [
+      `## ${segment.title}`,
+      "",
+      `- 类型: ${segment.arcType === "MAIN" ? "主线" : "支线"}`,
+      `- 章节: ${segment.chapterStart}-${segment.chapterEnd}`,
+      `- 主线推进: ${segment.mainline}`,
+      "",
+      "### 支线推进",
+      ...segment.sidelines.map((item) => `- ${item}`),
+      "",
+      "### 起",
+      ...segment.setup.map((item) => `- ${item}`),
+      "",
+      "### 转",
+      ...segment.turn.map((item) => `- ${item}`),
+      "",
+      "### 合",
+      ...segment.payoff.map((item) => `- ${item}`),
+      "",
+      `### 下一段入口\n${segment.nextHook}`,
+      "",
+    ]),
+  ].join("\n");
+}
+
+function renderStoryArcIndexMarkdown(plan: StoryArcPlan) {
+  return [
+    "# 主线支线索引",
+    "",
+    "## 主线",
+    `- ${plan.mainline}`,
+    "",
+    "## 支线",
+    ...plan.sidelines.map((item) => `- ${item}`),
+    "",
+    "## 已生成闭环段",
+    ...plan.segments.map((segment) => `- ${segment.chapterStart}-${segment.chapterEnd}: ${segment.title} (${segment.arcType})`),
+  ].join("\n");
+}
+
+function inferMainline(text: string, project: NovelProject) {
+  const finalGoal =
+    text.match(/(?:最终境界|终局|最终目标|大结局|最终)[：:]\s*([^\n]+)/)?.[1]?.trim() ||
+    text.match(/(?:破碎虚空|创造新世界|成为[^，。；\n]+)/)?.[0]?.trim();
+  return finalGoal || `${project.title} 的核心主线：主角围绕「${project.logline}」逐步升级、破局并逼近终极答案。`;
+}
+
+function inferSidelines(text: string) {
+  const candidates = [
+    labeledLine(text, "情感支线", /(?:红颜知己|女主)[：:]\s*([^\n]+)/),
+    labeledLine(text, "宿敌支线", /(?:宿敌|对手)[：:]\s*([^\n]+)/),
+    labeledLine(text, "伙伴支线", /(?:伙伴|团队)[：:]\s*([^\n]+)/),
+    labeledLine(text, "导师支线", /(?:引路人|导师|老学者)[：:]\s*([^\n]+)/),
+    labeledLine(text, "势力支线", /(?:势力|宗派|帝国)[：:]\s*([^\n]+)/),
+  ]
+    .filter((item): item is string => Boolean(item?.trim()))
+    .map((item) => item.trim().slice(0, 240));
+  return candidates.length
+    ? candidates
+    : [
+        "伙伴支线：团队成员各自带着资源、短板和秘密加入，阶段性完成信任闭环。",
+        "宿敌支线：理念冲突推动主角成长，每次交锋都改变双方认知。",
+        "情感支线：红颜知己不是附属奖励，而是能独立影响主线选择的并肩者。",
+      ];
+}
+
+function labeledLine(text: string, label: string, pattern: RegExp) {
+  const value = text.match(pattern)?.[1]?.trim();
+  return value ? `${label}：${value}` : undefined;
+}
+
+function pickStorySeed(text: string, index: number) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/^[-#\d.、\s]+/, ""))
+    .filter((line) => line.length >= 8 && line.length <= 180);
+  return lines[index % Math.max(lines.length, 1)] || "阶段冲突升级与旧承诺回收";
 }
 
 export async function importReferenceSource(
