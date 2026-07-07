@@ -1,4 +1,4 @@
-# WebCuddy Writing
+# WebWriting
 
 本地运行的网文写作工作台 V1。目标是跑通一条可控的创作闭环：
 
