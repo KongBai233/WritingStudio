@@ -1,0 +1,381 @@
+/* Project workspace final visual layer. Makes project dashboard feel like a read-only command console. */
+
+body[data-workspace="project"] .ws-project.workspaceVisible.composer{
+  gap:18px;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .sectionHead{
+  margin-bottom:4px;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImport{
+  grid-template-columns:minmax(310px,.31fr) minmax(0,1fr)!important;
+  gap:18px;
+  align-items:stretch;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImport>div:first-child,
+body[data-workspace="project"] .ws-project.workspaceVisible .localImportControls{
+  border-radius:24px;
+  border-color:rgba(151,207,255,.14);
+  background:
+    radial-gradient(circle at 12% 0%,rgba(0,245,255,.10),transparent 32%),
+    linear-gradient(145deg,rgba(8,16,34,.82),rgba(4,9,22,.68));
+  box-shadow:inset 0 1px rgba(255,255,255,.05);
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImport>div:first-child{
+  min-height:190px;
+  display:grid;
+  align-content:start;
+  gap:8px;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImport>div:first-child h3{
+  font-size:22px;
+  line-height:1.12;
+  letter-spacing:-.04em;
+  color:#f2feff;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImport>div:first-child p:not(.cardLabel){
+  font-size:12.5px;
+  line-height:1.72;
+  color:#8eaec0;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImportControls{
+  padding:18px;
+  display:grid;
+  gap:13px;
+}
+
+.pathInputRow{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto auto;
+  gap:10px;
+  align-items:center;
+}
+
+.pathPicker{
+  min-height:44px;
+  white-space:nowrap;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImportButtons{
+  display:grid;
+  grid-template-columns:1.08fr .92fr .92fr;
+  gap:10px;
+}
+
+body[data-workspace="project"] .ws-project.workspaceVisible .localImportButtons button{
+  min-height:42px;
+  justify-content:center;
+}
+
+body[data-workspace="project"] .projectMemoryDanger{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:16px;
+  align-items:center;
+  padding-top:13px;
+  border-top:1px solid rgba(255,92,138,.16);
+}
+
+body[data-workspace="project"] .projectMemoryDangerCopy{
+  display:grid;
+  gap:4px;
+  min-width:0;
+}
+
+body[data-workspace="project"] .projectMemoryDangerCopy strong{
+  color:#ffe7ee;
+  font-size:12px;
+  line-height:1.4;
+}
+
+body[data-workspace="project"] .projectMemoryDangerCopy small{
+  color:#a88f9a;
+  font-size:11px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+
+body[data-workspace="project"] #clearProjectMemory{
+  min-height:42px;
+  white-space:nowrap;
+  clip-path:none;
+  text-transform:none;
+  letter-spacing:0;
+}
+
+body[data-workspace="project"] #projectInfoCard.projectDashboard{
+  grid-column:1/-1!important;
+  padding:0!important;
+  gap:0!important;
+  overflow:hidden;
+  border-radius:30px!important;
+  border-color:rgba(64,255,178,.24)!important;
+  background:
+    radial-gradient(circle at 8% 0%,rgba(64,255,178,.16),transparent 34%),
+    radial-gradient(circle at 94% 10%,rgba(0,245,255,.10),transparent 28%),
+    linear-gradient(145deg,rgba(6,15,31,.94),rgba(3,7,18,.74))!important;
+  box-shadow:0 30px 92px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.06)!important;
+}
+
+body[data-workspace="project"] #projectInfoCard.projectDashboard>.cardLabel,
+body[data-workspace="project"] #projectInfoCard.projectDashboard>#projectInfoTitle{
+  margin:0!important;
+  padding-left:24px;
+  padding-right:24px;
+}
+
+body[data-workspace="project"] #projectInfoCard.projectDashboard>.cardLabel{
+  padding-top:23px;
+  color:#9cffd7;
+}
+
+body[data-workspace="project"] #projectInfoCard.projectDashboard>#projectInfoTitle{
+  padding-top:2px;
+  font-size:28px!important;
+  line-height:1.08;
+  letter-spacing:-.055em;
+  color:#f4fff9;
+}
+
+body[data-workspace="project"] #projectInfoMeta{
+  padding:18px 24px 24px;
+  display:grid;
+  gap:14px;
+}
+
+body[data-workspace="project"] .projectDashboardGrid{
+  margin:0!important;
+  display:grid!important;
+  grid-template-columns:1.12fr 1fr 1fr .92fr!important;
+  gap:12px!important;
+}
+
+body[data-workspace="project"] .projectDashboardCard{
+  min-height:118px!important;
+  padding:16px!important;
+  border-radius:20px!important;
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.018)),
+    rgba(0,0,0,.14)!important;
+  box-shadow:inset 0 1px rgba(255,255,255,.05);
+}
+
+body[data-workspace="project"] .projectDashboardCard small{
+  font-size:10px!important;
+  letter-spacing:.12em;
+  color:#8fb3c6!important;
+}
+
+body[data-workspace="project"] .projectDashboardCard strong{
+  font-size:30px!important;
+  line-height:1!important;
+  letter-spacing:-.055em;
+}
+
+body[data-workspace="project"] .projectDashboardCard span{
+  font-size:12px!important;
+  color:#91acbd!important;
+}
+
+body[data-workspace="project"] .projectDashboardCard--ok{
+  border-color:rgba(64,255,178,.34)!important;
+  background:
+    radial-gradient(circle at 18% 0%,rgba(64,255,178,.18),transparent 42%),
+    linear-gradient(145deg,rgba(64,255,178,.08),rgba(255,255,255,.02))!important;
+}
+
+body[data-workspace="project"] .projectDashboardCard--warn{
+  border-color:rgba(255,207,102,.36)!important;
+  background:
+    radial-gradient(circle at 18% 0%,rgba(255,207,102,.16),transparent 42%),
+    linear-gradient(145deg,rgba(255,207,102,.07),rgba(255,255,255,.02))!important;
+}
+
+body[data-workspace="project"] .projectInfoGroup{
+  padding:12px;
+  border:1px solid rgba(151,207,255,.11);
+  border-radius:20px;
+  background:rgba(0,0,0,.16);
+}
+
+body[data-workspace="project"] .projectInfoGroup--status{
+  display:grid!important;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+  gap:10px;
+}
+
+body[data-workspace="project"] .projectInfoGroup--counts{
+  display:grid!important;
+  grid-template-columns:repeat(auto-fit,minmax(92px,1fr));
+  gap:8px;
+}
+
+body[data-workspace="project"] .projectInfoBadge{
+  min-height:58px;
+  padding:10px 11px!important;
+  border-radius:15px!important;
+  background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.014))!important;
+}
+
+body[data-workspace="project"] .projectInfoBadge small{
+  font-size:9px!important;
+  color:#86aabd!important;
+}
+
+body[data-workspace="project"] .projectInfoBadge b{
+  font-size:13px!important;
+  color:#f1ffff!important;
+}
+
+body[data-workspace="project"] .projectInfoPath{
+  position:relative;
+  padding:12px 14px 12px 42px!important;
+  border-radius:18px!important;
+  border-color:rgba(151,207,255,.14)!important;
+  background:rgba(0,0,0,.20)!important;
+  color:#a7c9d6!important;
+  font-size:11px!important;
+}
+
+body[data-workspace="project"] .projectInfoPath::before{
+  content:"PATH";
+  position:absolute;
+  left:12px;
+  top:12px;
+  font:800 9px var(--mono);
+  letter-spacing:.12em;
+  color:#63f5ce;
+}
+
+body[data-workspace="project"] #webnovelBridgeCard{
+  grid-column:1/-1!important;
+  display:grid!important;
+  grid-template-columns:minmax(240px,.26fr) minmax(0,1fr) minmax(0,1fr)!important;
+  gap:14px!important;
+  padding:20px!important;
+  border-radius:28px!important;
+  border-color:rgba(0,245,255,.22)!important;
+  background:
+    radial-gradient(circle at 8% 0%,rgba(0,245,255,.12),transparent 32%),
+    linear-gradient(145deg,rgba(5,13,29,.88),rgba(3,7,18,.68))!important;
+  box-shadow:0 26px 82px rgba(0,0,0,.28), inset 0 1px rgba(255,255,255,.055)!important;
+}
+
+body[data-workspace="project"] #webnovelBridgeCard>.cardLabel,
+body[data-workspace="project"] #webnovelBridgeCard>h3,
+body[data-workspace="project"] #webnovelBridgeCard>.bridgeActions{
+  grid-column:auto!important;
+  margin:0!important;
+  padding:0!important;
+}
+
+body[data-workspace="project"] #webnovelBridgeCard>.cardLabel{
+  grid-column:1/2!important;
+  align-self:end;
+}
+
+body[data-workspace="project"] #webnovelBridgeCard>h3{
+  grid-column:1/2!important;
+  font-size:22px!important;
+  line-height:1.08;
+  letter-spacing:-.045em;
+  color:#f1feff;
+}
+
+body[data-workspace="project"] #webnovelBridgeCard>label{
+  grid-column:1/2!important;
+  padding:14px;
+  border:1px solid rgba(151,207,255,.13);
+  border-radius:18px;
+  background:rgba(0,0,0,.18);
+}
+
+body[data-workspace="project"] #webnovelBridgeCard>.bridgeActions{
+  grid-column:1/2!important;
+  display:grid;
+}
+
+body[data-workspace="project"] #webnovelBridgeCard>.bridgeActions button{
+  width:100%;
+  min-height:44px;
+  justify-content:center;
+}
+
+body[data-workspace="project"] #webnovelPreflightInfo,
+body[data-workspace="project"] #webnovelContextInfo{
+  min-height:260px;
+  border-radius:22px!important;
+  padding:16px!important;
+  background:
+    radial-gradient(circle at 100% 0%,rgba(64,255,178,.07),transparent 34%),
+    rgba(2,8,20,.58)!important;
+}
+
+body[data-workspace="project"] .bridgeInfoHead{
+  padding-bottom:10px;
+  border-bottom:1px solid rgba(151,207,255,.10);
+}
+
+body[data-workspace="project"] .bridgeMetricGrid{
+  grid-template-columns:repeat(auto-fit,minmax(118px,1fr))!important;
+  gap:9px!important;
+}
+
+body[data-workspace="project"] .bridgeMetricGrid div{
+  min-height:60px;
+  padding:10px 11px!important;
+  border-radius:15px!important;
+  background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.012))!important;
+}
+
+body[data-workspace="project"] #localImportPreview{
+  grid-column:1/-1!important;
+  max-height:180px!important;
+  border-radius:22px!important;
+  padding:14px 16px!important;
+  background:
+    linear-gradient(180deg,rgba(3,9,22,.74),rgba(2,5,14,.68))!important;
+  color:#b8d8e5!important;
+}
+
+body[data-workspace="project"] .actions{
+  border-color:rgba(64,255,178,.18);
+}
+
+@media (max-width:1080px){
+  body[data-workspace="project"] .ws-project.workspaceVisible .localImport,
+  body[data-workspace="project"] #webnovelBridgeCard{
+    grid-template-columns:1fr!important;
+  }
+  body[data-workspace="project"] .projectDashboardGrid{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+  body[data-workspace="project"] #webnovelBridgeCard>*{
+    grid-column:1/-1!important;
+  }
+}
+
+@media (max-width:720px){
+  body[data-workspace="project"] .ws-project.workspaceVisible .localImportButtons,
+  body[data-workspace="project"] .projectDashboardGrid{
+    grid-template-columns:1fr!important;
+  }
+  body[data-workspace="project"] .projectMemoryDanger{
+    grid-template-columns:1fr;
+  }
+  body[data-workspace="project"] #clearProjectMemory{
+    width:100%;
+  }
+  body[data-workspace="project"] #projectInfoCard.projectDashboard>#projectInfoTitle{
+    font-size:23px!important;
+  }
+  body[data-workspace="project"] .projectDashboardCard strong{
+    font-size:25px!important;
+  }
+}

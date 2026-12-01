@@ -1,0 +1,433 @@
+/* Final workbench alignment layer. Loaded last so every workspace page fills the same content width as Serial. */
+:root{--app-frame:1600px;--app-gutter:38px}
+
+.step{
+  width:auto!important;
+  min-width:46px!important;
+  padding:0 9px!important;
+  white-space:nowrap!important;
+  letter-spacing:0!important;
+  font-size:11px!important;
+}
+
+.skills{
+  grid-template-columns:1fr!important;
+  gap:14px!important;
+}
+
+.skillOrchestration{
+  display:grid;
+  gap:12px;
+  border:1px solid rgba(64,255,178,.2);
+  border-radius:14px;
+  padding:12px;
+  background:linear-gradient(135deg,rgba(64,255,178,.07),rgba(0,245,255,.035));
+}
+
+.skillOrchestrationHead{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:12px;
+  align-items:center;
+}
+
+.skillOrchestrationHead h3{
+  margin:0;
+  color:#efffff;
+  font-size:14px;
+}
+
+.skillOrchestrationHead p{
+  margin:0;
+  color:#9fb4ca;
+  font-size:11px;
+  line-height:1.45;
+}
+
+.skillOrchestrationFlow{
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:8px;
+}
+
+.skillStage{
+  display:grid;
+  align-content:start;
+  gap:7px;
+  min-width:0;
+  border:1px solid rgba(155,233,255,.12);
+  border-radius:12px;
+  padding:10px;
+  background:rgba(1,8,20,.34);
+}
+
+.skillStage.ready{
+  border-color:rgba(64,255,178,.26);
+  background:rgba(64,255,178,.06);
+}
+
+.skillStageTitle{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+.skillStageTitle strong{
+  color:#f4fffb;
+  font-size:13px;
+}
+
+.skillStageTitle small{
+  color:#9eeecb;
+  font-family:var(--mono);
+  font-size:10px;
+}
+
+.skillStage p{
+  margin:0;
+  color:#a9c6d8;
+  font-size:11px;
+  line-height:1.45;
+}
+
+.skillStageChips{
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+}
+
+.skillStageChip{
+  display:inline-flex;
+  max-width:100%;
+  min-height:20px;
+  align-items:center;
+  border:1px solid rgba(155,233,255,.12);
+  border-radius:999px;
+  padding:3px 7px;
+  color:#b9d4e4;
+  font-family:var(--mono);
+  font-size:10px;
+  line-height:1.2;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.skillStageChip.ready{
+  border-color:rgba(64,255,178,.28);
+  background:rgba(64,255,178,.08);
+  color:#d8fff0;
+}
+
+.skillStageChip.missing{
+  opacity:.56;
+}
+
+.skillGroup{
+  display:grid;
+  gap:10px;
+  border:1px solid rgba(155,233,255,.12);
+  border-radius:14px;
+  padding:12px;
+  background:rgba(255,255,255,.025);
+}
+
+.skillGroupHead{
+  display:grid;
+  gap:4px;
+}
+
+.skillGroupHead h3{
+  margin:0;
+  color:#efffff;
+  font-size:13px;
+}
+
+.skillGroupHead p{
+  margin:0;
+  color:#9fb4ca;
+  font-size:11px;
+  line-height:1.45;
+}
+
+.skillGroupGrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  gap:10px;
+}
+
+.hero{
+  width:min(var(--app-frame),100%)!important;
+  max-width:none!important;
+  margin:0 auto!important;
+  padding-left:var(--app-gutter)!important;
+  padding-right:var(--app-gutter)!important;
+}
+
+.appShell{
+  display:grid!important;
+  grid-template-columns:280px minmax(0,1fr)!important;
+  gap:18px!important;
+  align-items:start!important;
+  width:min(var(--app-frame),100%)!important;
+  max-width:none!important;
+  margin:0 auto!important;
+  padding:0 var(--app-gutter) 38px!important;
+}
+
+.workspaceMain{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  gap:18px!important;
+  min-width:0!important;
+  justify-items:stretch!important;
+}
+
+.workspaceMain>.panel,
+.workspaceMain>.workspace,
+.workspaceMain>.actions{
+  width:100%!important;
+  max-width:none!important;
+  margin-left:0!important;
+  margin-right:0!important;
+  justify-self:stretch!important;
+  grid-column:1/-1!important;
+}
+
+.workspaceMain>.settings,
+.workspaceMain>.composer,
+.workspaceMain>.projectMemoryPanel,
+.workspaceMain>.graphPanel,
+.workspaceMain>.novelDock,
+.workspaceMain>.historyPanel,
+.workspaceMain>.skillsPanel,
+.workspaceMain>.resultWorkbench{
+  width:100%!important;
+  max-width:none!important;
+  grid-column:1/-1!important;
+}
+
+.composerBriefGrid,
+.composerAdvanced,
+.composerRunBar,
+.resultWorkbench,
+.graphDock,
+.modelWorkspace,
+.skillsPanel,
+.historyGrid{
+  width:100%!important;
+  max-width:none!important;
+}
+
+body[data-workspace="graph"] .graphPanel.workspaceVisible .graphDock{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  width:100%!important;
+  max-width:none!important;
+}
+
+body[data-workspace="graph"] .graphPanel.workspaceVisible .graphSubTabs,
+body[data-workspace="graph"] .graphPanel.workspaceVisible .graphPane{
+  grid-column:1/-1!important;
+  grid-row:auto!important;
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+}
+
+body[data-workspace="graph"] .graphPanel.workspaceVisible .graph-query,
+body[data-workspace="graph"] .graphPanel.workspaceVisible .graph-obsidian{
+  grid-template-columns:minmax(280px,.34fr) minmax(0,1fr)!important;
+}
+
+body[data-workspace="settings"] .settings.workspaceVisible .modelWorkspace,
+body[data-workspace="settings"] .skillsPanel.workspaceVisible{
+  width:100%!important;
+  max-width:none!important;
+  justify-self:stretch!important;
+}
+
+@media (max-width:1080px){
+  :root{--app-gutter:20px}
+  .appShell{grid-template-columns:1fr!important;padding-bottom:28px!important}
+  .workbenchSidebar{position:relative!important;top:auto!important;min-height:auto!important}
+  .workbenchSidebar .workspaceTabs{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .skillOrchestrationFlow{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body[data-workspace="graph"] .graphPanel.workspaceVisible .graph-query,
+  body[data-workspace="graph"] .graphPanel.workspaceVisible .graph-obsidian{
+    grid-template-columns:1fr!important;
+  }
+}
+
+@media (max-width:720px){
+  :root{--app-gutter:16px}
+  .appShell{padding-bottom:24px!important}
+  .workbenchSidebar .workspaceTabs{grid-template-columns:1fr!important}
+  .skillOrchestrationHead{grid-template-columns:1fr}
+  .skillOrchestrationFlow{grid-template-columns:1fr}
+}
+
+/* Keep operational workspaces dense while preserving the existing controls and visual language. */
+body[data-workspace] .hero{
+  padding-top:10px!important;
+  padding-bottom:8px!important;
+}
+
+body[data-workspace] .heroGrid{
+  display:none!important;
+}
+
+@media (min-width:1081px){
+  .appShell{
+    align-items:stretch!important;
+  }
+
+  .workbenchSidebar{
+    position:relative!important;
+    top:auto!important;
+    align-self:stretch!important;
+    min-height:100%!important;
+  }
+}
+
+@media (min-width:1320px){
+  body[data-workspace="settings"] .settings.workspaceVisible .modelWorkspace:has(.modelEditorAdvanced[open]){
+    grid-template-columns:minmax(300px,.72fr) minmax(560px,1.28fr)!important;
+  }
+}
+
+@media (max-width:720px){
+  body[data-workspace] .hero{
+    padding:8px 12px!important;
+  }
+
+  body[data-workspace] .topbar{
+    height:52px!important;
+    min-height:52px!important;
+    padding:6px 8px 6px 12px!important;
+    border-radius:14px!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+  }
+
+  body[data-workspace] .topbar .brand{
+    min-width:0!important;
+    gap:8px!important;
+    letter-spacing:0!important;
+  }
+
+  body[data-workspace] .topbar .brandMark{
+    width:30px!important;
+    height:30px!important;
+  }
+
+  body[data-workspace] .topbar #refreshSkills{
+    flex:0 0 auto!important;
+    padding:8px 10px!important;
+  }
+
+  .workbenchSidebar{
+    gap:8px!important;
+    padding:10px!important;
+    border-radius:14px!important;
+  }
+
+  .workbenchBrand{
+    display:none!important;
+  }
+
+  .workbenchStatusGrid{
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    gap:6px!important;
+  }
+
+  .workbenchStatusItem{
+    gap:2px!important;
+    min-height:46px!important;
+    padding:7px 8px!important;
+  }
+
+  .workbenchStatusItem span{
+    font-size:8px!important;
+    letter-spacing:0!important;
+  }
+
+  .workbenchStatusItem strong{
+    overflow:hidden!important;
+    font-size:10px!important;
+    white-space:nowrap!important;
+    text-overflow:ellipsis!important;
+  }
+
+  .creationModeBlock{
+    gap:6px!important;
+    padding:8px!important;
+  }
+
+  .creationModeSwitcher{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+
+  .creationModeOption{
+    min-height:48px!important;
+    padding:8px!important;
+  }
+
+  .workbenchSidebar .workspaceTabs{
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    gap:6px!important;
+  }
+
+  .workbenchSidebar .workspaceTab{
+    place-items:center!important;
+    min-height:44px!important;
+    padding:8px 5px!important;
+    text-align:center!important;
+  }
+
+  .workbenchSidebar .workspaceTab b{
+    font-size:11px!important;
+  }
+
+  .workbenchSidebar .workspaceTab span{
+    display:none!important;
+  }
+
+  body[data-workspace="settings"] .settings.workspaceVisible .modelWorkspace:has(.modelEditorAdvanced[open]){
+    grid-template-columns:1fr!important;
+  }
+}
+
+@media (max-width:480px){
+  .modelWorkspaceSidebar{
+    padding:14px!important;
+  }
+
+  .modelCurrentCard{
+    grid-template-columns:1fr!important;
+  }
+
+  .modelCurrentCard span{
+    justify-self:start!important;
+    text-align:left!important;
+    overflow-wrap:anywhere!important;
+  }
+
+  .modelProfileList{
+    padding:8px!important;
+  }
+
+  .modelProfile{
+    grid-template-columns:1fr!important;
+    gap:8px!important;
+    padding:12px!important;
+  }
+
+  .modelProfileTools{
+    width:100%!important;
+    flex-wrap:wrap!important;
+    justify-content:space-between!important;
+    gap:6px!important;
+  }
+}

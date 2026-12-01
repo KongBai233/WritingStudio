@@ -1,0 +1,1559 @@
+body[data-workspace="serial"] .chapterSaveDock{
+  grid-template-columns:minmax(320px,.85fr) minmax(520px,1.45fr) auto;
+  align-items:stretch;
+  gap:20px;
+}
+
+.novelExecutionRouter{
+  grid-column:1/-1;
+  display:grid;
+  gap:12px;
+  padding:14px;
+  border:1px solid rgba(155,233,255,.24);
+  border-left:3px solid #5dd39e;
+  border-radius:8px;
+  background:rgba(4,15,24,.94);
+  box-shadow:inset 0 1px rgba(255,255,255,.04),0 10px 28px rgba(0,0,0,.18);
+}
+
+.novelExecutionRouterHead{
+  display:flex;
+  align-items:end;
+  justify-content:space-between;
+  gap:16px;
+}
+
+.novelExecutionRouterHead h3{
+  margin:2px 0 0;
+  color:#f4fffb;
+  font-size:16px;
+}
+
+.novelExecutionRouterHead>p{
+  margin:0;
+  color:#9be9ff;
+  font-size:12px;
+}
+
+.novelEngineOptions{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+
+.novelEngineOptions>button{
+  position:relative;
+  display:grid;
+  gap:4px;
+  min-width:0;
+  min-height:66px;
+  padding:10px 12px;
+  border:1px solid rgba(155,233,255,.14);
+  border-radius:6px;
+  background:rgba(1,10,23,.5);
+  color:#dceaf4;
+  text-align:left;
+  text-transform:none;
+  letter-spacing:0;
+}
+
+.novelEngineOptions>button strong{
+  overflow-wrap:anywhere;
+  font-size:13px;
+}
+
+.novelEngineOptions>button span{
+  color:#92aabd;
+  font-size:11px;
+  line-height:1.45;
+}
+
+.novelEngineOptions>button em{
+  position:absolute;
+  top:8px;
+  right:8px;
+  color:#5dd39e;
+  font-size:10px;
+  font-style:normal;
+}
+
+.novelEngineOptions>button:hover,
+.novelEngineOptions>button.active{
+  border-color:rgba(93,211,158,.56);
+  background:rgba(93,211,158,.09);
+}
+
+.novelEngineOptions>button.active::before{
+  position:absolute;
+  inset:0 auto 0 0;
+  width:3px;
+  background:#5dd39e;
+  content:"";
+}
+
+.novelExecutionControls{
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+
+.novelRhythmControl{
+  display:grid !important;
+  flex:0 1 220px;
+  gap:4px;
+  min-width:180px;
+  margin:0 !important;
+  color:#dceaf4;
+  font-size:12px;
+}
+
+.novelRhythmControl select{
+  min-height:36px;
+  padding:7px 30px 7px 10px;
+  border-color:rgba(155,233,255,.22);
+  border-radius:6px;
+  background-color:rgba(1,10,23,.72);
+}
+
+.novelRhythmControl small{
+  color:#92aabd;
+  font-size:10px;
+  line-height:1.35;
+}
+
+.novelQualityBox{
+  display:grid;
+  gap:16px;
+}
+
+.novelQualityHero{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:18px;
+  padding-bottom:14px;
+  border-bottom:1px solid rgba(155,233,255,.14);
+}
+
+.novelQualityHero h3,
+.novelQualityHero p{
+  margin:0;
+}
+
+.novelQualityHero .scoreKicker{
+  margin-bottom:7px;
+}
+
+.novelQualityHero h3{
+  margin-bottom:8px;
+}
+
+.novelQualityHero>div>p:last-child{
+  color:#9fb8c9;
+  line-height:1.55;
+}
+
+.novelPublicationBadge{
+  display:inline-flex;
+  align-items:center;
+  min-height:30px;
+  padding:5px 10px;
+  border:1px solid rgba(155,233,255,.28);
+  border-radius:6px;
+  background:rgba(155,233,255,.08);
+  color:#dff8ff;
+  font-size:14px;
+}
+
+.novelQualityBox--publish_ready .novelPublicationBadge{
+  border-color:rgba(93,211,158,.5);
+  background:rgba(93,211,158,.12);
+  color:#dfffee;
+}
+
+.novelQualityBox--needs_work .novelPublicationBadge{
+  border-color:rgba(255,207,102,.52);
+  background:rgba(255,207,102,.1);
+  color:#ffe9ad;
+}
+
+.novelQualityScores,
+.novelRhythmMetrics{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:10px;
+}
+
+.novelQualityScores article,
+.novelRhythmMetrics article{
+  display:grid;
+  gap:5px;
+  min-width:0;
+  padding:12px;
+  border:1px solid rgba(155,233,255,.13);
+  border-radius:7px;
+  background:rgba(1,10,23,.38);
+}
+
+.novelQualityScores small,
+.novelRhythmMetrics small{
+  color:#9fb8c9;
+}
+
+.novelQualityScores strong,
+.novelRhythmMetrics strong{
+  color:#f4fdff;
+  font-family:var(--mono);
+  font-size:22px;
+}
+
+.novelQualityScores span,
+.novelRhythmMetrics span{
+  color:#8097a7;
+  font-size:11px;
+  line-height:1.45;
+}
+
+.novelQualitySection{
+  display:grid;
+  gap:10px;
+}
+
+.novelIssueLedger{
+  display:grid;
+  gap:10px;
+  margin:0;
+  padding:0;
+  list-style:none;
+  counter-reset:quality-issue;
+}
+
+.novelIssueLedger>li{
+  padding:12px;
+  border:1px solid rgba(255,207,102,.2);
+  border-radius:7px;
+  background:rgba(255,207,102,.035);
+  counter-increment:quality-issue;
+}
+
+.novelIssueHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:10px;
+}
+
+.novelIssueHead strong{
+  color:#f4fdff;
+}
+
+.novelIssueHead span{
+  flex:0 0 auto;
+  padding:3px 7px;
+  border-radius:4px;
+  background:rgba(255,207,102,.12);
+  color:#ffe29a;
+  font-size:11px;
+}
+
+.novelIssueHead span[data-issue-status="resolved"]{
+  background:rgba(93,211,158,.12);
+  color:#baf5d8;
+}
+
+.novelIssueHead span[data-issue-status="partially_resolved"]{
+  background:rgba(155,233,255,.1);
+  color:#c9f4ff;
+}
+
+.novelIssueLedger dl{
+  display:grid;
+  gap:8px;
+  margin:0;
+}
+
+.novelIssueLedger dl>div{
+  display:grid;
+  grid-template-columns:72px minmax(0,1fr);
+  gap:10px;
+}
+
+.novelIssueLedger dt{
+  color:#8097a7;
+  font-size:11px;
+}
+
+.novelIssueLedger dd{
+  margin:0;
+  color:#c8d8e4;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+
+.novelQualityEmpty{
+  padding:12px;
+  border:1px dashed rgba(155,233,255,.18);
+  border-radius:7px;
+  color:#c8d8e4;
+}
+
+.novelQualityEmpty p{
+  margin:5px 0 0;
+  color:#92aabd;
+}
+
+.novelRunModeOptions{
+  display:grid;
+  flex:0 0 auto;
+  grid-template-columns:repeat(2,72px);
+  padding:3px;
+  border:1px solid rgba(155,233,255,.14);
+  border-radius:6px;
+  background:rgba(1,10,23,.54);
+}
+
+.novelRunModeOptions button{
+  min-height:32px;
+  padding:6px 10px;
+  border:0;
+  border-radius:4px;
+  background:transparent;
+  color:#9fb4c7;
+  text-transform:none;
+  letter-spacing:0;
+}
+
+.novelRunModeOptions button.active{
+  background:rgba(155,233,255,.14);
+  color:#f4fdff;
+  box-shadow:inset 0 0 0 1px rgba(155,233,255,.18);
+}
+
+.novelSerialOptions{
+  display:flex;
+  flex:1 1 auto;
+  align-items:center;
+  gap:14px;
+  min-width:0;
+}
+
+.novelSerialOptions[hidden]{display:none}
+
+.novelSerialOptions label{
+  display:flex !important;
+  align-items:center;
+  gap:8px;
+  margin:0 !important;
+  color:#b9cad7;
+  font-size:12px;
+}
+
+.novelSerialOptions input[type="number"]{
+  width:70px;
+  min-height:34px;
+  padding:6px 8px;
+}
+
+.novelSerialOptions input[type="checkbox"]{
+  width:16px;
+  height:16px;
+  accent-color:#5dd39e;
+}
+
+.novelExecutionActions{
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  gap:8px;
+  margin-left:auto;
+  padding-left:12px;
+  border-left:1px solid rgba(155,233,255,.12);
+}
+
+.novelExecutionActions button{
+  min-height:38px;
+  border-radius:6px;
+  text-transform:none;
+  letter-spacing:0;
+}
+
+#realNovelPipelinePrimaryAction{
+  min-width:148px;
+  padding:9px 18px;
+  border-color:rgba(93,211,158,.55);
+  border-radius:6px;
+  background:rgba(93,211,158,.13);
+  color:#e8fff4;
+  font-family:var(--sans);
+  font-size:12px;
+  font-weight:700;
+  box-shadow:inset 0 1px rgba(255,255,255,.05);
+  clip-path:none;
+}
+
+#realNovelPipelinePrimaryAction:hover{
+  transform:none;
+  border-color:rgba(93,211,158,.78);
+  background:rgba(93,211,158,.2);
+  box-shadow:0 0 18px rgba(93,211,158,.1),inset 0 1px rgba(255,255,255,.06);
+}
+
+#realNovelPipelinePrimaryAction:focus-visible{
+  outline:2px solid rgba(155,233,255,.75);
+  outline-offset:2px;
+}
+
+#realNovelPipelinePrimaryAction:disabled{
+  border-color:rgba(155,233,255,.16);
+  background:rgba(155,233,255,.06);
+  color:#8097a7;
+  box-shadow:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.selected{
+  border-color:rgba(93,211,158,.62) !important;
+  box-shadow:inset 3px 0 #5dd39e,0 12px 28px rgba(0,0,0,.2);
+}
+
+body[data-workspace="serial"] .singleChapterAutoOption{
+  display:inline-flex !important;
+  align-items:center;
+  gap:10px;
+  margin:6px 0 14px !important;
+  padding:10px 14px;
+  border-radius:12px;
+  border:1px solid rgba(93,211,158,.26);
+  background:rgba(15,24,28,.9);
+  color:var(--text-primary);
+  font-size:13px;
+  line-height:1.5;
+}
+
+body[data-workspace="serial"] .singleChapterAutoOption input{
+  width:16px;
+  height:16px;
+  accent-color:#5dd39e;
+}
+
+body[data-workspace="serial"] .singleChapterAutoOption:hover{
+  border-color:rgba(93,211,158,.42);
+  background:rgba(18,31,36,.94);
+}
+
+body[data-workspace="serial"] .serialExecutionPanel{
+  display:grid;
+  gap:14px;
+}
+
+body[data-workspace="serial"] .novelWorkflowHub{
+  gap:12px;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestration{
+  display:grid;
+  gap:14px;
+  padding:16px;
+  border:1px solid rgba(93,211,158,.24);
+  border-radius:16px;
+  background:linear-gradient(135deg,rgba(93,211,158,.08),rgba(155,233,255,.035));
+  box-shadow:inset 0 1px rgba(255,255,255,.04);
+}
+
+body[data-workspace="serial"] .serialSkillHead{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(220px,.34fr);
+  gap:14px;
+  align-items:start;
+}
+
+body[data-workspace="serial"] .serialSkillHead .cardLabel{
+  margin-bottom:6px;
+}
+
+body[data-workspace="serial"] .serialSkillHead h3{
+  margin:0 0 6px;
+  color:#f4fffb;
+  font-size:18px;
+}
+
+body[data-workspace="serial"] .serialSkillHead p:not(.cardLabel){
+  margin:0;
+  color:#a9bfd3;
+  font-size:12px;
+  line-height:1.65;
+}
+
+body[data-workspace="serial"] .serialSkillHead .novelWorkflowStatus{
+  align-self:stretch;
+  min-width:0;
+  max-width:none;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage{
+  min-height:0;
+  padding:10px;
+  border-radius:12px;
+  background:rgba(4,16,18,.42);
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage:last-child{
+  grid-column:1/-1;
+  grid-template-columns:minmax(140px,.6fr) minmax(0,1fr) auto;
+  align-items:center;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStageTitle strong{
+  font-size:13px;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage p{
+  font-size:11px;
+  line-height:1.5;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStageChips{
+  gap:5px;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStageChip{
+  min-height:22px;
+  padding:5px 7px;
+  font-size:10px;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStageChipMore{
+  border-style:dashed;
+  background:rgba(155,233,255,.035);
+  color:#9fb4ca;
+}
+
+body[data-workspace="serial"] .serialSkillActions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  align-items:center;
+  padding-top:2px;
+}
+
+body[data-workspace="serial"] .serialSkillActions button{
+  min-height:34px;
+  padding:8px 12px;
+  border-radius:10px;
+  letter-spacing:0;
+  text-transform:none;
+}
+
+body[data-workspace="serial"] .realNovelPipelinePanel{
+  display:grid;
+  gap:12px;
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage[data-pipeline-status="running"]{
+  border-color:rgba(155,233,255,.46);
+  background:rgba(155,233,255,.08);
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage[data-pipeline-status="awaiting_confirmation"]{
+  border-color:rgba(255,207,102,.42);
+  background:rgba(255,207,102,.07);
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage[data-pipeline-status="confirmed"],
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage[data-pipeline-status="completed"]{
+  border-color:rgba(93,211,158,.38);
+  background:rgba(93,211,158,.075);
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage[data-pipeline-status="failed"]{
+  border-color:rgba(255,121,121,.48);
+  background:rgba(255,121,121,.07);
+}
+
+body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage[data-pipeline-status="blocked"]{
+  border-color:rgba(255,207,102,.5);
+  background:rgba(255,207,102,.08);
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact{
+  display:grid;
+  gap:8px;
+  min-width:0;
+  padding:11px 12px;
+  border:1px solid rgba(155,233,255,.14);
+  border-radius:10px;
+  background:rgba(1,10,23,.38);
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact>div{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:12px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact strong{
+  color:#efffff;
+  font-size:12px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact span{
+  color:#88a6b8;
+  font-size:11px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact pre{
+  max-height:220px;
+  margin:0;
+  overflow:auto;
+  color:#bed6e4;
+  font-family:var(--mono);
+  font-size:11px;
+  line-height:1.65;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure{
+  border:1px solid rgba(155,233,255,.1);
+  border-radius:14px;
+  background:rgba(255,255,255,.012);
+  box-shadow:none;
+  overflow:hidden;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure[open]{
+  border-color:rgba(155,233,255,.16);
+  background:linear-gradient(180deg,rgba(7,18,31,.72),rgba(4,10,20,.82));
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:36px;
+  padding:9px 13px;
+  cursor:pointer;
+  color:#bed7e6;
+  font-size:12px;
+  font-weight:700;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure[open] > summary{
+  border-bottom:1px solid rgba(155,233,255,.1);
+  background:rgba(155,233,255,.035);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure summary span{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure summary span::before{
+  content:"";
+  width:7px;
+  height:7px;
+  border-radius:999px;
+  background:#5dd39e;
+  box-shadow:0 0 12px rgba(93,211,158,.42);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure summary small{
+  color:#7f9aad;
+  font-size:11px;
+  font-weight:500;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCards{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  padding:10px;
+  gap:10px;
+  align-items:stretch;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed{
+  position:relative;
+  grid-template-rows:auto auto 1fr auto;
+  min-width:0;
+  gap:10px;
+  padding:12px;
+  border-color:rgba(155,233,255,.16);
+  border-radius:13px;
+  background:linear-gradient(145deg,rgba(12,28,45,.9),rgba(5,12,24,.94));
+  box-shadow:inset 0 1px rgba(255,255,255,.035);
+  overflow:hidden;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed:has(.workflowAdvanceDisclosure[open]){
+  grid-column:1 / -1;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed::before{
+  content:"";
+  position:absolute;
+  inset:0 0 auto;
+  height:2px;
+  background:linear-gradient(90deg,rgba(93,211,158,.62),rgba(155,233,255,.18),transparent);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowHead{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  padding-bottom:10px;
+  border-bottom:1px solid rgba(155,233,255,.1);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowHead>div{
+  min-width:0;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowHead strong{
+  color:#f7fffb;
+  font-size:15px;
+  line-height:1.25;
+  letter-spacing:0;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowHead span{
+  margin-top:5px;
+  font-size:12px;
+  line-height:1.45;
+  color:#8eaabd;
+  display:-webkit-box;
+  overflow:hidden;
+  -webkit-line-clamp:1;
+  -webkit-box-orient:vertical;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowHead em{
+  justify-self:end;
+  min-width:60px;
+  padding:5px 8px;
+  border-color:rgba(93,211,158,.24);
+  background:rgba(93,211,158,.1);
+  color:#d8fff0;
+  font-size:11px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowTopline{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowLead{
+  display:-webkit-box;
+  overflow:hidden;
+  -webkit-line-clamp:1;
+  -webkit-box-orient:vertical;
+  color:#9fb7c8;
+  font-size:11px;
+  line-height:1.5;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowAssistRow{
+  align-items:center;
+  justify-content:flex-end;
+  gap:6px;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowAssistMeta{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowAssistMeta strong{
+  color:#cfe9f4;
+  font-size:12px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowAssistMeta .novelWorkflowAutoMountState{
+  color:#86a6b8;
+  font-size:11px;
+  line-height:1.45;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowAutoMountBar{
+  gap:4px;
+  padding:2px;
+  border:1px solid rgba(155,233,255,.1);
+  border-radius:9px;
+  background:rgba(1,10,23,.42);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowAssistRow .workflowAutoMountMode{
+  min-height:22px;
+  padding:3px 7px;
+  border-color:transparent;
+  border-radius:7px;
+  background:transparent;
+  box-shadow:none;
+  color:#8eaabd;
+  font-size:10px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowAssistRow .workflowAutoMountMode.active{
+  border-color:rgba(93,211,158,.18);
+  background:rgba(93,211,158,.12);
+  color:#d9fff1;
+  box-shadow:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowCardGrid{
+  grid-template-columns:1fr;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowStageBlock{
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowActionBlock{
+  gap:8px;
+  padding:10px;
+  border:1px solid rgba(93,211,158,.16);
+  border-radius:11px;
+  background:linear-gradient(180deg,rgba(93,211,158,.08),rgba(1,10,23,.32));
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowBlockHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowBlockHead strong{
+  color:#f2fff8;
+  font-size:13px;
+  line-height:1.35;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowBlockHead span{
+  color:#8ba8ba;
+  font-size:11px;
+  line-height:1.5;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowStageBlock .novelWorkflowBlockHead,
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowActionBlock .novelWorkflowBlockHead span{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowStageBlock .novelWorkflowBlockHead,
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCard.installed .novelWorkflowActionBlock .novelWorkflowBlockHead span{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowRuntime{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  gap:8px;
+  padding:7px 9px;
+  border:1px solid rgba(155,233,255,.08);
+  border-radius:10px;
+  background:rgba(6,19,32,.34);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowProgressRow{
+  display:flex;
+  align-items:center;
+  gap:0;
+  padding:0;
+  border-bottom:0;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowProgressRow strong{
+  display:inline-flex;
+  align-items:center;
+  min-height:23px;
+  padding:3px 8px;
+  border:1px solid rgba(155,233,255,.1);
+  border-radius:999px;
+  background:rgba(255,255,255,.035);
+  color:#dff8ff;
+  font-size:10px;
+  line-height:1;
+  white-space:nowrap;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowProgressRow span{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowTimeline{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .stageChip{
+  min-height:24px;
+  padding:4px 8px;
+  border-color:rgba(155,233,255,.1);
+  background:transparent;
+  color:#8eaabd;
+  font-size:10px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowRecommendation{
+  min-width:0;
+  padding:0 0 0 9px;
+  border:0;
+  border-left:2px solid rgba(93,211,158,.44);
+  border-radius:0;
+  background:transparent;
+  color:#abc9bd;
+  font-size:11px;
+  line-height:1.45;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowStages{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowActionBlock .novelWorkflowStages button{
+  min-height:34px;
+  padding:8px 9px;
+  border-color:rgba(93,211,158,.28);
+  border-radius:9px;
+  background:linear-gradient(180deg,rgba(93,211,158,.17),rgba(28,49,60,.74));
+  box-shadow:0 8px 18px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.05);
+  color:#effff8;
+  font-size:11px;
+  font-weight:700;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowActionBlock .novelWorkflowStages button:hover:not(:disabled){
+  border-color:rgba(93,211,158,.46);
+  background:linear-gradient(180deg,rgba(93,211,158,.24),rgba(35,61,70,.82));
+  transform:translateY(-1px);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure{
+  align-self:end;
+  margin-top:2px;
+  border:0;
+  border-radius:0;
+  background:transparent;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure>summary{
+  min-height:0;
+  padding:8px 0 0;
+  border-top:1px solid rgba(155,233,255,.12);
+  background:transparent;
+  justify-content:flex-start;
+  gap:8px;
+  color:#8fa8ba;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceHint{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceLabel{
+  color:#9eb6c7;
+  font-size:11px;
+  font-weight:600;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure>summary:focus{
+  outline:1px solid rgba(93,211,158,.36);
+  outline-offset:3px;
+  border-radius:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowDeepControls{
+  padding-top:10px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowArtifactsBlock{
+  background:rgba(3,12,25,.56);
+  padding:12px;
+  border:1px solid rgba(155,233,255,.1);
+  border-radius:12px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure .novelWorkflowArtifactsHead{
+  gap:3px;
+  padding-bottom:8px;
+  border-bottom:1px dashed rgba(155,233,255,.1);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure .novelWorkflowArtifactsHead strong{
+  color:#e5fff4;
+  font-size:13px;
+  line-height:1.35;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure .novelWorkflowArtifactsHead span{
+  color:#8aa8ba;
+  font-size:11px;
+  line-height:1.5;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowArtifactsHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding-bottom:7px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowArtifactsHead span{
+  max-width:62%;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-align:right;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure .workflowDisclosure{
+  border-color:rgba(155,233,255,.09);
+  border-radius:10px;
+  background:rgba(255,255,255,.018);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure .workflowDisclosure summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  min-height:36px;
+  padding:8px 10px;
+  color:#cfe4ee;
+  font-family:var(--sans);
+  font-size:12px;
+  letter-spacing:0;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure .workflowDisclosure summary:focus{
+  outline:0;
+  box-shadow:inset 0 0 0 1px rgba(93,211,158,.22);
+  border-radius:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowStrategyGrid{
+  grid-template-columns:minmax(280px,.48fr) minmax(0,.52fr);
+  gap:10px;
+  align-items:start;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowStrategyBlock{
+  gap:7px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowStrategyHead{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:10px;
+  min-height:24px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowStrategyHead strong{
+  color:#dff4ec;
+  font-size:12px;
+  line-height:1.3;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowStrategyHead span{
+  max-width:58%;
+  color:#7795a9;
+  font-size:10px;
+  line-height:1.35;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-align:right;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowStrategyTemplateSummary{
+  padding:6px 8px;
+  border:1px solid rgba(155,233,255,.08);
+  border-radius:8px;
+  background:rgba(255,255,255,.018);
+  color:#9fc3d5;
+  font-size:10px;
+  line-height:1.35;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .novelWorkflowStrategyTemplates{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateCard{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:6px;
+  min-height:34px;
+  padding:7px 8px;
+  border-color:rgba(155,233,255,.08);
+  border-radius:9px;
+  background:rgba(255,255,255,.018);
+  box-shadow:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateCard.active{
+  border-color:rgba(93,211,158,.25);
+  background:rgba(93,211,158,.08);
+  box-shadow:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateMeta{
+  min-width:0;
+  gap:0;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateMeta strong{
+  color:#e8fff5;
+  font-size:11px;
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateMeta span{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateApply,
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateReset,
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateCapture{
+  min-height:24px;
+  padding:4px 8px;
+  border-radius:7px;
+  box-shadow:none;
+  font-size:10px;
+  font-weight:700;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowTemplateActions{
+  display:flex;
+  gap:6px;
+  padding-top:2px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowStrategyRow{
+  display:grid;
+  grid-template-columns:minmax(84px,.34fr) minmax(0,1fr);
+  align-items:center;
+  gap:8px;
+  min-height:34px;
+  padding:7px 8px;
+  border-color:rgba(155,233,255,.08);
+  border-radius:9px;
+  background:rgba(255,255,255,.018);
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowStrategyMeta{
+  min-width:0;
+  gap:0;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowStrategyMeta strong{
+  color:#e8fff5;
+  font-size:11px;
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowStrategyMeta span{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowStrategyOptions{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:5px;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowStrategyOption{
+  min-height:24px;
+  padding:4px 5px;
+  border-radius:7px;
+  background:rgba(255,255,255,.018);
+  box-shadow:none;
+  color:#9fb6c7;
+  font-size:10px;
+  font-weight:700;
+  white-space:nowrap;
+}
+
+body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .workflowAdvanceDisclosure[open] .workflowStrategyOption.active{
+  border-color:rgba(93,211,158,.28);
+  background:rgba(93,211,158,.1);
+  box-shadow:none;
+  color:#e2fff2;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.installed{
+  gap:12px;
+  padding:16px;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.installed .novelWorkflowLead{
+  margin:0;
+  font-size:12px;
+  line-height:1.55;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.installed .novelWorkflowCardGrid{
+  grid-template-columns:minmax(240px,.78fr) minmax(0,1.22fr);
+  gap:10px;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.installed .novelWorkflowBlock{
+  padding:12px;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.installed .novelWorkflowStages{
+  gap:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.installed .novelWorkflowStages button{
+  min-height:42px;
+  padding:10px 12px;
+  font-size:12px;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled{
+  gap:10px;
+  padding:14px 16px;
+  border-style:dashed;
+  border-color:rgba(155,233,255,.1);
+  background:rgba(255,255,255,.015);
+  box-shadow:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .novelWorkflowTopline,
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .novelWorkflowStageBlock,
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .workflowAdvanceDisclosure{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .novelWorkflowCardGrid{
+  display:block;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .novelWorkflowActionBlock{
+  padding:0;
+  border:0;
+  background:transparent;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .novelWorkflowBlockHead{
+  display:none;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .novelWorkflowStages{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .novelWorkflowCard.notInstalled .novelWorkflowStages button{
+  min-height:30px;
+  width:auto;
+  padding:7px 10px;
+  border-radius:999px;
+  opacity:.55;
+  font-size:11px;
+}
+
+body[data-workspace="serial"] .serialExecutionPanel .novelMeta{
+  grid-template-columns:1fr;
+  gap:10px;
+}
+
+body[data-workspace="serial"] .serialExecutionPanel .novelQuickActions{
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .serialExecutionPanel .novelQuickActions .primary{
+  grid-column:1 / -1;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure{
+  border:1px solid rgba(155,233,255,.12);
+  border-radius:14px;
+  background:rgba(255,255,255,.025);
+  overflow:hidden;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure summary{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 14px;
+  cursor:pointer;
+  list-style:none;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure summary::-webkit-details-marker{
+  display:none;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure summary span{
+  color:#eaffff;
+  font-family:var(--mono);
+  font-size:12px;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure summary small{
+  color:#8ca7b9;
+  font-size:11px;
+  text-align:right;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure[open] summary{
+  border-bottom:1px solid rgba(155,233,255,.1);
+  background:rgba(0,245,255,.04);
+}
+
+body[data-workspace="serial"] .serialModeDisclosure > :not(summary){
+  padding:12px 14px;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure .serialChapterBox,
+body[data-workspace="serial"] .serialModeDisclosure .chapterOptimizeDock{
+  margin:0;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure .serialChapterBox{
+  display:grid;
+  gap:12px;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure .chapterOptimizeDock{
+  display:grid;
+  gap:12px;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure .chapterOptimizeDock .grid.three{
+  grid-template-columns:1fr;
+  gap:10px;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure .chapterSaveActions{
+  justify-content:flex-start;
+  flex-wrap:wrap;
+  white-space:normal;
+}
+
+body[data-workspace="serial"] .serialModeDisclosure #chapterSaveStatus,
+body[data-workspace="serial"] .serialModeDisclosure #chapterOptimizeStatus{
+  grid-column:auto;
+  margin-top:0;
+}
+
+body[data-workspace="serial"] .chapterSaveDock > div:first-child{
+  align-self:center;
+  min-width:0;
+}
+
+body[data-workspace="serial"] .chapterSavePath{
+  display:grid;
+  align-content:center;
+  gap:8px;
+  min-width:0;
+}
+
+body[data-workspace="serial"] .chapterSavePath label{
+  display:grid;
+  gap:8px;
+  margin:0;
+}
+
+body[data-workspace="serial"] .chapterSavePath .pathInputRow{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:10px;
+  align-items:stretch;
+}
+
+body[data-workspace="serial"] .chapterSavePath input,
+body[data-workspace="serial"] .chapterSavePath button{
+  height:44px;
+  min-height:44px;
+}
+
+body[data-workspace="serial"] .chapterSavePath small{
+  display:block;
+  color:#9bc8b8;
+  line-height:1.45;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+body[data-workspace="serial"] .chapterSaveActions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:10px;
+  align-self:center;
+  white-space:nowrap;
+}
+
+body[data-workspace="serial"] #chapterSaveStatus{
+  grid-column:1 / -1;
+  align-self:start;
+  margin-top:-4px;
+  color:#9bc8b8;
+  font-family:var(--mono);
+  font-size:12px;
+}
+
+@media (max-width:1180px){
+  body[data-workspace="serial"] .serialSkillOrchestrationFlow{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  body[data-workspace="serial"] .chapterSaveDock{
+    grid-template-columns:1fr;
+  }
+  body[data-workspace="serial"] .chapterSaveActions{
+    justify-content:flex-start;
+  }
+}
+
+@media (max-width:980px){
+  body[data-workspace="serial"] .novelWorkflowLegacyDisclosure .novelWorkflowCards{
+    grid-template-columns:1fr;
+  }
+}
+
+@media (max-width:720px){
+  .novelExecutionRouterHead,
+  .novelExecutionControls{
+    align-items:stretch;
+    flex-direction:column;
+  }
+  .novelExecutionRouterHead>p{
+    align-self:flex-start;
+  }
+  .novelEngineOptions{
+    grid-template-columns:1fr;
+  }
+  .novelRunModeOptions{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .novelSerialOptions,
+  .novelExecutionActions{
+    display:grid;
+    grid-template-columns:1fr;
+    width:100%;
+    margin-left:0;
+  }
+  .novelExecutionActions{
+    padding-left:0;
+    border-left:0;
+  }
+  .novelExecutionActions button{
+    width:100%;
+  }
+  .novelRhythmControl{
+    width:100%;
+    min-width:0;
+    flex:none;
+  }
+  .novelQualityHero,
+  .novelIssueHead{
+    align-items:stretch;
+    flex-direction:column;
+  }
+  .novelQualityScores,
+  .novelRhythmMetrics{
+    grid-template-columns:1fr;
+  }
+  .novelIssueLedger dl>div{
+    grid-template-columns:1fr;
+    gap:3px;
+  }
+  body[data-workspace="serial"] .serialWorkflowShell{
+    grid-template-columns:1fr;
+    gap:14px;
+  }
+  body[data-workspace="serial"] .serialWorkflowPrimary,
+  body[data-workspace="serial"] .serialWorkflowSidebar{
+    min-width:0;
+  }
+  body[data-workspace="serial"] .serialWorkflowSidebar{
+    position:relative;
+    top:auto;
+  }
+  body[data-workspace="serial"] .serialSkillHead,
+  body[data-workspace="serial"] .novelWorkflowCard.installed .novelWorkflowCardGrid{
+    grid-template-columns:1fr;
+  }
+  body[data-workspace="serial"] .serialSkillOrchestrationFlow{
+    grid-template-columns:1fr;
+  }
+  body[data-workspace="serial"] .serialSkillOrchestrationFlow .skillStage:last-child{
+    grid-template-columns:1fr;
+    align-items:stretch;
+  }
+  body[data-workspace="serial"] .serialSkillHead .novelWorkflowStatus{
+    max-width:none;
+  }
+  body[data-workspace="serial"] .chapterSavePath .pathInputRow{
+    grid-template-columns:1fr;
+  }
+  body[data-workspace="serial"] .chapterSavePath small{
+    white-space:normal;
+  }
+  body[data-workspace="serial"] .chapterSaveActions{
+    display:grid;
+    grid-template-columns:1fr;
+  }
+  body[data-workspace="serial"] .realNovelPipelineArtifact>div{
+    align-items:flex-start;
+    flex-direction:column;
+    gap:4px;
+  }
+  body[data-workspace="serial"] .realNovelPipelineActions{
+    display:grid;
+    grid-template-columns:1fr;
+  }
+  body[data-workspace="serial"] .realNovelPipelineActions button{
+    width:100%;
+  }
+}
+.novelStructureGate{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border:1px solid rgba(155,233,255,.16);border-radius:12px;background:rgba(1,10,23,.42)}
+.novelWorkflowLegacyDisclosure .legacyNovelStructureGate{margin:10px 10px 0}
+.novelStructureGateCopy{display:grid;gap:4px;min-width:0}.novelStructureGateCopy strong{color:#f4fdff;font-size:13px}.novelStructureGateCopy span{color:#9fb8c9;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.novelStructureGateActions{display:flex;flex:0 0 auto;gap:8px}.novelStructureGateActions button{min-height:38px;white-space:nowrap;text-transform:none;letter-spacing:0}
+.novelStructureGate[data-status="missing"]{border-color:rgba(255,207,102,.28);background:rgba(255,207,102,.055)}.novelStructureGate[data-status="awaiting-confirmation"],.novelStructureGate[data-status="ready"]{border-color:rgba(64,255,178,.3);background:rgba(64,255,178,.055)}
+@media (max-width:720px){.novelStructureGate{align-items:stretch;flex-direction:column}.novelStructureGateActions,.novelStructureGateActions button{width:100%}}

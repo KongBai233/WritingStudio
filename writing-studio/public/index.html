@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Herness Writing Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css?v=model-discovery-1-creation-mode-1-api-create-1-api-delete-2" />
+  <link rel="stylesheet" href="/workspace.css?v=workbench-align-7" />
+  <link rel="stylesheet" href="/visual-polish.css" />
+  <link rel="stylesheet" href="/graph-polish.css" />
+  <link rel="stylesheet" href="/project-polish.css?v=project-memory-clear-1" />
+  <link rel="stylesheet" href="/serial-polish.css?v=novel-structure-gate-1-novel-engine-router-3" />
+  <link rel="stylesheet" href="/workbench-final.css?v=responsive-workbench-7" />
+  <link rel="stylesheet" href="/particle-background.css?v=1" />
+</head>
+<body>
+  <canvas id="particleCanvas" class="particleCanvas" aria-hidden="true"></canvas>
+  <div class="noise" aria-hidden="true"></div>
+  <header class="hero">
+    <nav class="topbar" aria-label="顶部导航">
+      <div class="brand">
+        <span class="brandMark">✦</span>
+        <span>Herness Writing Studio</span>
+      </div>
+      <div class="navPills">
+        <span>本地技能库</span>
+        <span>LLM API</span>
+        <span>自动评分</span>
+      </div>
+      <button id="refreshSkills" class="ghost small">刷新技能</button>
+    </nav>
+    <div class="particleIntro">
+      <div><h2>让灵感，汇聚成篇。</h2><p>移动鼠标扰动星尘 · 空白处按住散开，松开聚拢</p></div>
+      <button id="particleMotion" type="button" aria-label="暂停粒子动画" aria-pressed="true">粒子 · 动态</button>
+    </div>
+
+    <div class="heroGrid">
+      <div class="heroCopy">
+        <p class="eyebrow"><span></span>AI Writing Command Center</p>
+        <h1>文章与小说自动化创作工作台</h1>
+        <p class="sub">集成本地 Hermes / OpenClaw 写作技能，面向公众号、技术博客、SEO、小红书、Newsletter 和长篇小说，支持创作、润色、续写、评审与自动评分。</p>
+        <div class="heroActions">
+          <a class="primaryLink" href="#composer">开始创作</a>
+          <a class="secondaryLink" href="#scorePanel">查看评分面板</a>
+        </div>
+      </div>
+      <aside class="heroCard holoShell" aria-label="能力概览">
+        <div class="orbitalScanner" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="orbit"></div>
+        <p class="cardLabel">Studio Pipeline</p>
+        <div class="pipeline">
+          <span>Brief</span><b></b><span>Skills</span><b></b><span>Model</span><b></b><span>Score</span>
+        </div>
+        <div class="metricGrid">
+          <div><strong>29+</strong><small>写作技能</small></div>
+          <div><strong>9</strong><small>内容类型</small></div>
+          <div><strong>100</strong><small>评分制</small></div>
+        </div>
+      </aside>
+    </div>
+  </header>
+
+  <main class="appShell">
+    <aside class="workbenchSidebar holoShell" aria-label="工作台总览">
+      <div class="workbenchBrand">
+        <span class="brandMark">✦</span>
+        <div><b>WritingStudio</b><small>AI Writing Workbench</small></div>
+      </div>
+      <div class="workbenchStatusGrid" aria-label="系统状态">
+        <div class="workbenchStatusItem">
+          <span>当前 API</span>
+          <strong id="sidebarApiStatus">未加载</strong>
+        </div>
+        <div class="workbenchStatusItem">
+          <span>当前项目</span>
+          <strong id="sidebarProjectStatus">未导入</strong>
+        </div>
+        <div class="workbenchStatusItem">
+          <span>技能状态</span>
+          <strong id="sidebarSkillsStatus">检测中</strong>
+        </div>
+      </div>
+      <section class="creationModeBlock" aria-labelledby="creationModeLabel">
+        <div class="creationModeLabel" id="creationModeLabel">创作模式</div>
+        <div class="creationModeSwitcher" role="group" aria-label="创作模式">
+          <button type="button" class="creationModeOption active" data-workspace-tab="create" aria-pressed="true"><b>单次创作</b><span>文章 · 单章</span></button>
+          <button type="button" class="creationModeOption" data-workspace-tab="serial" aria-pressed="false"><b>长篇连载</b><span>章节 · 技能链</span></button>
+        </div>
+      </section>
+      <nav class="workspaceTabs" aria-label="辅助工作区">
+        <button type="button" class="workspaceTab" data-workspace-tab="project" aria-pressed="false"><b>项目记忆</b><span>导入 · 桥接模型</span></button>
+        <button type="button" class="workspaceTab" data-workspace-tab="graph" aria-pressed="false"><b>图谱</b><span>关系查询 · Obsidian</span></button>
+        <button type="button" class="workspaceTab" data-workspace-tab="history" aria-pressed="false"><b>历史</b><span>记录 · 继续优化</span></button>
+        <button type="button" class="workspaceTab" data-workspace-tab="settings" aria-pressed="false"><b>设置</b><span>API 池 · 技能库</span></button>
+      </nav>
+    </aside>
+    <div class="workspaceMain">
+
+    <section class="panel settings glass ws-settings">
+      <div class="sectionHead workspaceHero">
+        <p class="step">API</p>
+        <div><h2>大模型接入</h2><p>只通过 OpenAI 兼容 API 调用大模型。当前配置作为主 API，其它配置作为备用 API。</p></div>
+      </div>
+      <div class="modelWorkspace">
+        <aside class="modelManager holoShell modelWorkspaceSidebar">
+          <div class="modelManagerHead">
+            <div>
+              <p class="cardLabel">Model Router</p>
+              <h3>已接入的大模型</h3>
+              <p>左侧查看主 API 与备用 API，右侧维护连接参数。主 API 失败时会自动尝试备用 API。</p>
+            </div>
+            <div class="modelManagerActions">
+              <div class="currentModelBadge" id="currentModelBadge">当前：未加载</div>
+              <button id="addModelProfile" class="ghost" type="button">新增 API</button>
+            </div>
+          </div>
+          <div id="modelProfiles" class="modelProfiles"><p>正在加载模型配置...</p></div>
+        </aside>
+        <details class="modelEditor holoShell modelEditorAdvanced">
+          <summary class="modelEditorSummary">
+            <span><b>API 连接配置</b><small>修改 Provider、Model、Base URL、API Key 和温度</small></span>
+            <em>展开配置</em>
+          </summary>
+          <div class="modelEditorHead">
+            <div>
+              <p class="cardLabel">Connection Editor</p>
+              <h3 id="modelEditorTitle">当前配置表单</h3>
+              <p id="modelEditorMeta">仅接入 OpenAI 兼容 API。技能库会作为提示上下文参与写作，模型调用只走 API。</p>
+            </div>
+            <div class="modelEditorHint">建议：先保存一个主 API，再保存 1-2 个备用 API。</div>
+          </div>
+          <div class="grid two modelFormGrid">
+            <label>配置名称<input id="profileName" placeholder="例如：主 API / DeepSeek V3 / OpenRouter GPT-4.1" /></label>
+            <input id="engine" type="hidden" value="api" />
+            <label>Provider<input id="provider" placeholder="openai / openrouter / deepseek / custom" /></label>
+            <label class="modelDiscoveryField">Model
+              <span class="modelDiscoveryInputRow">
+                <input id="model" placeholder="例如 openai/gpt-4.1 或 deepseek-chat" />
+                <button id="discoverModels" type="button" class="ghost">检测模型</button>
+              </span>
+              <span id="modelDiscoveryPanel" class="modelDiscoveryPanel" hidden>
+                <span class="modelDiscoveryHead">
+                  <span id="modelDiscoveryCount">尚未检测</span>
+                  <input id="modelSearch" type="search" placeholder="搜索模型" aria-label="搜索检测到的模型" />
+                </span>
+                <span id="modelDiscoveryList" class="modelDiscoveryList" role="listbox" aria-label="可用模型列表"></span>
+              </span>
+            </label>
+            <label>Base URL（API 模式）<input id="baseUrl" placeholder="https://api.openai.com/v1" /></label>
+            <label>API Key（API 模式）<input id="apiKey" type="password" placeholder="保存到本机 ~/.hermes/writing-studio" /></label>
+            <label>Temperature<input id="temperature" type="number" step="0.1" min="0" max="2" /></label>
+          </div>
+          <div class="modelActionBar">
+            <div class="modelActionGroup modelActionGroupPrimary">
+              <button id="testModelProfile" type="button">测试 API</button>
+              <button id="saveModelProfile" class="primary">保存 API 配置</button>
+              <button id="useModelProfile">设为主 API</button>
+            </div>
+            <div class="modelActionGroup">
+              <button id="deleteModelProfile" class="dangerGhost">删除选中配置</button>
+            </div>
+            <span id="configStatus" class="statusText"></span>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <dialog id="modelProfileDeleteDialog" class="confirmDialog" aria-labelledby="modelProfileDeleteTitle" aria-describedby="modelProfileDeleteMessage">
+      <div class="confirmDialogPanel">
+        <p class="cardLabel">Remove API</p>
+        <h3 id="modelProfileDeleteTitle">删除 API？</h3>
+        <p id="modelProfileDeleteMessage">此操作无法撤销。</p>
+        <div class="confirmDialogActions">
+          <button id="cancelModelProfileDelete" type="button" class="ghost">取消</button>
+          <button id="confirmModelProfileDelete" type="button" class="confirmDanger">确认删除</button>
+        </div>
+      </div>
+    </dialog>
+
+    <section id="composer" class="panel composer ws-create">
+      <div class="sectionHead workspaceHero">
+        <p class="step">创作</p>
+        <div><h2>选择创作任务</h2><p>输入主题、目标读者、风格和参考资料，生成更像真人的内容。</p></div>
+      </div>
+      <div class="textGrid composerCore composerBriefGrid">
+        <label>用户需求 / 创作 Brief<textarea id="brief" rows="6" placeholder="你想写什么？希望达到什么效果？有什么必须包含/避免？"></textarea></label>
+        <label>参考资料 / 待润色文本 / 小说前文<textarea id="sourceText" rows="6" placeholder="可粘贴文章、素材、链接摘要、小说前文等"></textarea></label>
+      </div>
+      <details class="composerAdvanced composerCore">
+        <summary><b>创作参数</b><span>任务类型、内容类型、字数、标题、读者和风格</span></summary>
+        <div class="grid three composerParamGrid">
+        <label>任务类型
+          <select id="taskType">
+            <option value="create">从零创作</option>
+            <option value="polish">润色改写</option>
+            <option value="review">评审诊断</option>
+            <option value="score">只评分</option>
+            <option value="expand">扩写/续写</option>
+            <option value="outline">大纲策划</option>
+          </select>
+        </label>
+        <label>内容类型
+          <select id="genre">
+            <option value="wechat">微信公众号深度文</option>
+            <option value="blog">中文技术博客</option>
+            <option value="seo">SEO 文章</option>
+            <option value="xiaohongshu">小红书笔记</option>
+            <option value="copywriting">营销文案</option>
+            <option value="linkedin">LinkedIn 内容</option>
+            <option value="newsletter">Newsletter</option>
+            <option value="novel">小说/故事</option>
+            <option value="academic">学术/研究文章</option>
+          </select>
+        </label>
+        <label>目标字数<input id="targetLength" value="2500" /></label>
+        <label>标题/主题<input id="title" placeholder="输入文章主题或小说章节标题" /></label>
+        <label>目标读者<input id="audience" placeholder="例如：AI 创业者、产品经理、女性读者" /></label>
+        <label>语气风格<input id="tone" placeholder="自然、有洞察、少 AI 味、像真人经验分享" /></label>
+        </div>
+      </details>
+      <div class="composerRunBar">
+        <div class="composerRunCopy">
+          <p class="actionTitle">准备好后启动自动创作流程</p>
+          <p class="actionSub">评审档位在「连载」侧栏设置；这里先保留一个主按钮和两个结果动作。</p>
+        </div>
+        <div class="composerRunButtons">
+          <button id="run" class="primary">开始自动创作/处理</button>
+          <button id="scoreOnly" class="ghost">仅给当前输出打分</button>
+          <button id="copyOutput" class="ghost">复制输出</button>
+        </div>
+        <span id="status" class="statusText composerRunStatus"></span>
+      </div>
+      <label class="composerCore">评分标准<textarea id="rubric" rows="3">结构、逻辑、信息密度、表达、人味、平台适配、传播潜力、商业转化/情绪张力</textarea></label>
+    </section>
+
+    <section id="projectMemoryPanel" class="panel projectMemoryPanel holoShell ws-project">
+      <div class="sectionHead workspaceHero">
+        <p class="step">记忆</p>
+        <div><h2>项目记忆</h2><p>读取本地项目、识别章节和设定，并加载可复用的桥接上下文。</p></div>
+        <span class="workspaceHeroStatus">项目导入 / 桥接模型 / 上下文预览</span>
+      </div>
+        <div class="localImport holoShell">
+        <div>
+          <p class="cardLabel">Local Continuation Input</p>
+          <h3>从本地路径读取内容继续创作</h3>
+          <p>支持读取单个文件或文件夹。文件夹会自动合并 .md/.txt/.json/.yaml/.js/.py 等文本内容，可用于小说前文、设定集、素材库继续创作。</p>
+        </div>
+        <div class="localImportControls">
+          <label>本地路径
+            <div class="pathInputRow">
+              <input id="localPath" placeholder="例如：/home/administrator/projects/writing-studio/东方奇幻_百家问天 或 C:\\Users\\Administrator\\Documents\\novel" />
+              <button id="pickLocalDirectory" type="button" class="ghost pathPicker">选文件夹</button>
+              <button id="pickLocalFile" type="button" class="ghost pathPicker">选文件</button>
+            </div>
+          </label>
+          <div class="localImportButtons">
+            <button id="readLocalPath" type="button">读取预览</button>
+            <button id="appendLocalContent" type="button">追加到参考资料</button>
+            <button id="replaceLocalContent" type="button" class="dangerGhost">替换参考资料</button>
+          </div>
+          <div class="projectMemoryDanger" role="group" aria-labelledby="projectMemoryDangerTitle">
+            <div class="projectMemoryDangerCopy">
+              <strong id="projectMemoryDangerTitle">项目历史记忆</strong>
+              <small id="projectMemoryDangerHint">仅清除当前项目 .writing-studio/memory/ 中的沉淀文件，不删除正文、设定、大纲或创作历史。</small>
+              <span id="projectMemoryStatus" class="statusText" role="status" aria-live="polite"></span>
+            </div>
+            <button id="clearProjectMemory" type="button" class="dangerGhost" aria-describedby="projectMemoryDangerHint" disabled>清除项目记忆</button>
+          </div>
+        </div>
+        <aside id="projectInfoCard" class="projectInfoCard empty">
+          <p class="cardLabel">Project Dashboard</p>
+          <h3 id="projectInfoTitle">项目识别</h3>
+          <div id="projectInfoMeta" class="projectInfoMeta">读取本地小说项目后，这里会展示项目布局、当前章节、资源数量和可用的桥接能力。</div>
+        </aside>
+        <aside id="webnovelBridgeCard" class="webnovelBridgeCard empty">
+          <p class="cardLabel">桥接模型</p>
+          <h3>桥接模型</h3>
+          <label>桥接章节<input id="webnovelBridgeChapter" placeholder="默认读取已存在的当前章节，例如 12" disabled /></label>
+          <div id="webnovelPreflightInfo" class="bridgeInfo">读取到本地小说项目后，这里会显示桥接模型的项目检查结果。</div>
+          <div id="webnovelContextInfo" class="bridgeInfo">随后会显示桥接模型的上下文包摘要；如果上游依赖缺失，会显示降级原因。</div>
+          <div class="bridgeActions">
+            <button id="loadWebnovelBridge" type="button" disabled>加载桥接模型</button>
+          </div>
+        </aside>
+        <div id="localImportPreview" class="localImportPreview empty">尚未读取本地内容</div>
+        </div>
+    </section>
+
+    <section id="graphPanel" class="panel graphPanel holoShell ws-graph">
+      <div class="sectionHead workspaceHero">
+        <p class="step">图谱</p>
+        <div><h2>图谱</h2><p>基于已导入的项目记忆查询人物关系、生成审查报告，并导出 Obsidian 关系页。</p></div>
+        <span class="workspaceHeroStatus">关系查询 / 审查报告 / Obsidian</span>
+      </div>
+      <div id="graphDock" class="graphDock">
+          <div class="graphSubTabs" role="tablist" aria-label="图谱子工作区">
+            <button type="button" class="graphSubTab active" data-graph-tab="query" aria-pressed="true">人物/关系查询<span>查询 · 审查</span></button>
+            <button type="button" class="graphSubTab" data-graph-tab="obsidian" aria-pressed="false">Obsidian 导出<span>关系页 · 总览</span></button>
+          </div>
+          <div class="graphPane graph-query">
+            <label>知识查询<input id="webnovelQueryInput" placeholder="例如：主角 第12章 状态 / 陆照夜 第12章 关系" /></label>
+            <div class="bridgeActions">
+              <button id="runWebnovelQuery" type="button" disabled>运行知识查询</button>
+              <button id="runWebnovelReview" type="button" disabled>生成审查报告</button>
+            </div>
+            <div id="webnovelQueryInfo" class="bridgeInfo"><div class="bridgePlaceholder">读取到小说项目后，这里会显示人物与关系查询结果。</div></div>
+            <div id="webnovelReviewInfo" class="bridgeInfo"><div class="bridgePlaceholder">这里会显示小说章节审查报告；没有正文时会说明原因。</div></div>
+          </div>
+          <div class="graphPane graph-obsidian" hidden>
+            <label>Obsidian Vault（可选）<input id="webnovelObsidianVaultPath" placeholder="留空则使用 OBSIDIAN_VAULT_PATH 或默认 Vault；仅导出时会写文件" /></label>
+            <div class="bridgeActions">
+              <button id="buildWebnovelObsidianPage" type="button" disabled>生成关系页预览</button>
+              <button id="exportWebnovelObsidianPage" type="button" class="ghost" disabled>导出到 Obsidian</button>
+            </div>
+            <div id="webnovelObsidianInfo" class="bridgeInfo"><div class="bridgePlaceholder">这里可基于“知识查询”生成 Obsidian 人物关系页预览；只有点击“导出到 Obsidian”才会写文件。</div></div>
+            <div class="bridgeActions">
+              <button id="buildWebnovelObsidianOverview" type="button" disabled>生成全书总览预览</button>
+              <button id="exportWebnovelObsidianOverview" type="button" class="ghost" disabled>导出全书总览</button>
+            </div>
+            <div id="webnovelObsidianOverviewInfo" class="bridgeInfo"><div class="bridgePlaceholder">这里会基于当前项目生成 Obsidian 全书人物关系总览；只有点击“导出全书总览”才会写文件。</div></div>
+          </div>
+      </div>
+    </section>
+
+    <section id="novelDock" class="panel novelDock holoShell ws-serial">
+      <div class="sectionHead">
+        <p class="step">连载</p>
+        <div><h2>长篇小说指挥舱</h2><p>七阶段引擎加载经过裁剪的 API-safe 技能规则并完成创作流程；右侧保留下一章、润色、扩充和打分评价等章节级操作。</p></div>
+      </div>
+      <div class="serialWorkflowShell">
+        <section id="novelExecutionRouter" class="novelExecutionRouter" aria-label="小说执行路由">
+          <div class="novelExecutionRouterHead">
+            <div>
+              <p class="cardLabel">Execution Router</p>
+              <h3>选择创作引擎</h3>
+            </div>
+            <p id="novelExecutionSummary">七阶段创作引擎（API 技能适配） · 单章</p>
+          </div>
+          <div class="novelEngineOptions" role="group" aria-label="创作引擎">
+            <button type="button" data-novel-engine="automatic" aria-pressed="true">
+              <strong>七阶段创作引擎（API 技能适配）</strong>
+              <span>加载精炼技能规则：校验、架构、章纲、写章、审查、返修、沉淀</span>
+              <em>推荐</em>
+            </button>
+            <button type="button" data-novel-engine="long-novel-writer" aria-pressed="false">
+              <strong>long-novel-writer</strong>
+              <span>架构先行，适合已有设定和旧稿</span>
+            </button>
+            <button type="button" data-novel-engine="long-novel-generator" aria-pressed="false">
+              <strong>long-novel-generator</strong>
+              <span>创意起步，适合全新故事</span>
+            </button>
+          </div>
+          <div class="novelExecutionControls">
+            <div class="novelRunModeOptions" role="group" aria-label="创作模式">
+              <button type="button" data-novel-run-mode="single" aria-pressed="true">单章</button>
+              <button type="button" data-novel-run-mode="serial" aria-pressed="false">连载</button>
+            </div>
+            <label class="novelRhythmControl" for="rhythmProfile">
+              <span>叙述节奏</span>
+              <select id="rhythmProfile" aria-describedby="rhythmProfileHint">
+                <option value="connected" selected>连贯叙事</option>
+                <option value="balanced">均衡节奏</option>
+                <option value="punchy">快节奏</option>
+              </select>
+              <small id="rhythmProfileHint">默认减少几个字或十几个字的连续短句。</small>
+            </label>
+            <div id="novelSerialOptions" class="novelSerialOptions" hidden>
+              <label>章节数 <input id="serialChapterCount" type="number" min="1" max="50" value="3" /></label>
+              <label><input id="serialAutoPolishSave" type="checkbox" checked /> 每章完成技能链后自动保存</label>
+            </div>
+            <div class="novelExecutionActions">
+              <button id="realNovelPipelinePrimaryAction" type="button" class="primary">写单章</button>
+              <button id="realNovelPipelineStopAction" type="button" class="ghost small" hidden>停止自动编排</button>
+            </div>
+          </div>
+        </section>
+        <div class="serialWorkflowPrimary">
+          <div id="novelWorkflowHub" class="novelWorkflowHub">
+            <section id="serialSkillOrchestration" class="serialSkillOrchestration" aria-label="默认长篇小说技能主链">
+              <div class="serialSkillHead">
+                <div>
+                  <p class="cardLabel">Default Fiction Stack</p>
+                  <h3>默认长篇主链</h3>
+                  <p>选择七阶段创作引擎（API 技能适配）时执行：立项、架构、章纲、写章、审查、返修、沉淀。其它引擎的阶段进度和产物保留在下方高级控制中。</p>
+                </div>
+                <div id="novelWorkflowStatus" class="novelWorkflowStatus">正在检测长篇工作流与项目小说技能...</div>
+              </div>
+              <div id="realNovelPipelinePanel" class="realNovelPipelinePanel">
+                <section id="novelStructureGate" class="novelStructureGate" aria-live="polite">
+                  <div class="novelStructureGateCopy">
+                    <strong id="novelStructureTitle">创作结构未检查</strong>
+                    <span id="novelStructureDetail">写章前检查故事设定、三份总纲和当前章规格。</span>
+                  </div>
+                  <div class="novelStructureGateActions">
+                    <button id="generateNovelStructure" type="button" hidden>生成创作结构</button>
+                    <button id="confirmNovelStructure" type="button" class="primary" hidden>确认结构并写当前章节</button>
+                  </div>
+                </section>
+                <div id="serialSkillOrchestrationFlow" class="skillOrchestrationFlow serialSkillOrchestrationFlow" aria-label="服务端七阶段小说流水线">
+                  <article class="skillStage" data-real-pipeline-stage="init"><div class="skillStageTitle"><strong>立项</strong><small data-real-pipeline-status>未开始</small></div></article>
+                  <article class="skillStage" data-real-pipeline-stage="architecture"><div class="skillStageTitle"><strong>架构</strong><small data-real-pipeline-status>未开始</small></div></article>
+                  <article class="skillStage" data-real-pipeline-stage="outline"><div class="skillStageTitle"><strong>章纲</strong><small data-real-pipeline-status>未开始</small></div></article>
+                  <article class="skillStage" data-real-pipeline-stage="draft"><div class="skillStageTitle"><strong>写章</strong><small data-real-pipeline-status>未开始</small></div></article>
+                  <article class="skillStage" data-real-pipeline-stage="review"><div class="skillStageTitle"><strong>审查</strong><small data-real-pipeline-status>未开始</small></div></article>
+                  <article class="skillStage" data-real-pipeline-stage="revision"><div class="skillStageTitle"><strong>返修</strong><small data-real-pipeline-status>未开始</small></div></article>
+                  <article class="skillStage" data-real-pipeline-stage="settle"><div class="skillStageTitle"><strong>沉淀</strong><small data-real-pipeline-status>未开始</small></div></article>
+                </div>
+                <section class="realNovelPipelineArtifact" aria-live="polite">
+                  <div>
+                    <strong id="realNovelPipelineArtifactTitle">阶段产物</strong>
+                    <span id="realNovelPipelineArtifactMeta">开始后，这里显示当前阶段产物。</span>
+                  </div>
+                  <pre id="realNovelPipelineArtifact">尚未创建服务端七阶段流水线。</pre>
+                  <details id="novelContextChecklist" hidden>
+                    <summary>本章写作依据与知情边界</summary>
+                    <pre id="novelContextChecklistText"></pre>
+                  </details>
+                  <details id="novelStateLedger" hidden>
+                    <summary>状态变化账本：事实、知情与证据</summary>
+                    <pre id="novelStateLedgerText"></pre>
+                  </details>
+                </section>
+                <div class="serialSkillActions realNovelPipelineActions" aria-label="服务端七阶段流水线操作">
+                  <button id="applyNovelSkillStackSerial" type="button" class="ghost small">选中主链技能</button>
+                  <button type="button" class="ghost small" data-workspace-tab="project">导入项目记忆</button>
+                </div>
+              </div>
+            </section>
+            <details class="novelWorkflowLegacyDisclosure">
+              <summary>
+                <span>引擎阶段与高级控制</span>
+                <small>查看 long-novel-writer / long-novel-generator 阶段和产物</small>
+              </summary>
+              <div class="novelWorkflowCards">
+              <article class="novelWorkflowCard" data-novel-workflow-card="long-novel-writer">
+                <div class="novelWorkflowHead">
+                  <div>
+                    <strong>long-novel-writer</strong>
+                    <span>架构先行 · 导入既有作品 · 记忆分层</span>
+                  </div>
+                  <em id="novelWorkflowBadgeWriter">检测中</em>
+                </div>
+                <div class="novelWorkflowTopline">
+                  <p class="novelWorkflowLead">适合已有世界观、目录或旧稿接入，把长篇导入“记忆协议 + 状态驱动”工作流。</p>
+                  <div class="novelWorkflowAssistRow">
+                    <div class="novelWorkflowAssistMeta">
+                      <strong>自动接力</strong>
+                      <span id="novelWorkflowAutoMountState-long-novel-writer" class="novelWorkflowAutoMountState">当前：自动接力 · 按阶段默认策略自动挂载到下一步所需字段。</span>
+                    </div>
+                    <div class="novelWorkflowAutoMountBar" role="radiogroup" aria-label="long-novel-writer 自动接力模式">
+                      <button type="button" class="workflowAutoMountMode active" data-workflow-auto-mount="long-novel-writer" data-auto-mount-mode="handoff" aria-pressed="true">自动接力</button>
+                      <button type="button" class="workflowAutoMountMode" data-workflow-auto-mount="long-novel-writer" data-auto-mount-mode="manual" aria-pressed="false">手动挂载</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="novelWorkflowCardGrid">
+                  <section class="novelWorkflowBlock novelWorkflowStageBlock">
+                    <div class="novelWorkflowBlockHead">
+                      <strong>当前阶段</strong>
+                      <span>先看进度与推荐，再决定下一步。</span>
+                    </div>
+                    <div class="novelWorkflowRuntime">
+                      <div class="novelWorkflowProgressRow">
+                        <strong id="novelWorkflowProgress-long-novel-writer">待开始</strong>
+                        <span id="novelWorkflowCheckpoint-long-novel-writer">等待执行后生成阶段里程碑</span>
+                      </div>
+                      <div class="novelWorkflowTimeline" data-novel-workflow-timeline="long-novel-writer">
+                        <span class="stageChip" data-stage-chip="init">立项</span>
+                        <span class="stageChip" data-stage-chip="architecture">架构</span>
+                        <span class="stageChip" data-stage-chip="chapter">正文</span>
+                        <span class="stageChip" data-stage-chip="maintenance">更新</span>
+                      </div>
+                      <div id="novelWorkflowRecommendation-long-novel-writer" class="novelWorkflowRecommendation">推荐下一步：作品初始化 · 目标：建立作品目录、设定正典、实体档案与导入/立项清单</div>
+                    </div>
+                  </section>
+                  <section class="novelWorkflowBlock novelWorkflowActionBlock">
+                    <div class="novelWorkflowBlockHead">
+                      <strong>主动作</strong>
+                      <span>只保留当前阶段最常用的推进按钮。</span>
+                    </div>
+                    <div class="novelWorkflowStages">
+                      <button type="button" data-novel-workflow="long-novel-writer" data-stage="init">作品初始化</button>
+                      <button type="button" data-novel-workflow="long-novel-writer" data-stage="architecture">百万字架构</button>
+                      <button type="button" data-novel-workflow="long-novel-writer" data-stage="chapter">写当前章节</button>
+                      <button type="button" data-novel-workflow="long-novel-writer" data-stage="maintenance">定稿/记忆更新</button>
+                    </div>
+                  </section>
+                </div>
+                <details class="workflowDisclosure workflowAdvanceDisclosure">
+                  <summary>
+                    <span class="workflowAdvanceLabel">进阶控制</span>
+                    <span class="workflowAdvanceHint">模板、阶段接力、接力日志、阶段产物</span>
+                  </summary>
+                  <div class="novelWorkflowDeepControls">
+                    <div class="novelWorkflowArtifactsBlock">
+                      <div class="novelWorkflowArtifactsHead">
+                        <strong>接力与策略</strong>
+                        <span>把阶段产物挂到 Brief / 小说前文 / 章节目标，并决定自动接力怎么工作。</span>
+                      </div>
+                      <details class="workflowDisclosure">
+                        <summary>展开策略模板与每阶段接力规则</summary>
+                        <div class="novelWorkflowStrategyGrid">
+                          <div class="novelWorkflowStrategyBlock">
+                            <div class="novelWorkflowStrategyHead">
+                              <strong>策略模板</strong>
+                              <span>先选一套工作模式，再按阶段微调。</span>
+                            </div>
+                            <div id="novelWorkflowStrategyTemplateSummary-long-novel-writer" class="novelWorkflowStrategyTemplateSummary">当前：默认策略 · 尚未套用模板</div>
+                            <div id="novelWorkflowStrategyTemplates-long-novel-writer" class="novelWorkflowStrategyTemplates"></div>
+                          </div>
+                          <div class="novelWorkflowStrategyBlock">
+                            <div class="novelWorkflowStrategyHead">
+                              <strong>每阶段自动接力策略</strong>
+                              <span>按阶段决定更偏向 Brief、前文，还是直接关闭自动接力。</span>
+                            </div>
+                            <div id="novelWorkflowStrategyPanel-long-novel-writer" class="novelWorkflowStrategyPanel"></div>
+                          </div>
+                        </div>
+                      </details>
+                      <details class="workflowDisclosure">
+                        <summary>查看最近自动接力记录</summary>
+                        <div id="novelWorkflowHandoffLog-long-novel-writer" class="novelWorkflowHandoffLog"><div class="novelWorkflowHandoffEmpty">自动接力后，这里会显示写入了哪些字段、写入前后摘要，以及一键撤销入口。</div></div>
+                      </details>
+                      <details class="workflowDisclosure">
+                        <summary>查看阶段产物挂载</summary>
+                        <div id="novelWorkflowArtifacts-long-novel-writer" class="novelWorkflowArtifacts"><div class="novelArtifactEmpty">阶段产物会在你执行工作流后沉淀到这里，后续可一键回填到 Brief / 小说前文 / 章节目标。</div></div>
+                      </details>
+                    </div>
+                  </div>
+                </details>
+              </article>
+              <article class="novelWorkflowCard" data-novel-workflow-card="long-novel-generator">
+                <div class="novelWorkflowHead">
+                  <div>
+                    <strong>long-novel-generator</strong>
+                    <span>五阶段状态机 · 创意发酵 · 分章推进</span>
+                  </div>
+                  <em id="novelWorkflowBadgeGenerator">检测中</em>
+                </div>
+                <div class="novelWorkflowTopline">
+                  <p class="novelWorkflowLead">适合从一句话创意起步，按“创意 → 世界观 → 3-5章蓝图 → 正文 → 状态更新”推进。</p>
+                  <div class="novelWorkflowAssistRow">
+                    <div class="novelWorkflowAssistMeta">
+                      <strong>自动接力</strong>
+                      <span id="novelWorkflowAutoMountState-long-novel-generator" class="novelWorkflowAutoMountState">当前：自动接力 · 按阶段默认策略自动挂载到下一步所需字段。</span>
+                    </div>
+                    <div class="novelWorkflowAutoMountBar" role="radiogroup" aria-label="long-novel-generator 自动接力模式">
+                      <button type="button" class="workflowAutoMountMode active" data-workflow-auto-mount="long-novel-generator" data-auto-mount-mode="handoff" aria-pressed="true">自动接力</button>
+                      <button type="button" class="workflowAutoMountMode" data-workflow-auto-mount="long-novel-generator" data-auto-mount-mode="manual" aria-pressed="false">手动挂载</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="novelWorkflowCardGrid">
+                  <section class="novelWorkflowBlock novelWorkflowStageBlock">
+                    <div class="novelWorkflowBlockHead">
+                      <strong>当前阶段</strong>
+                      <span>先看状态机，再推进下一步。</span>
+                    </div>
+                    <div class="novelWorkflowRuntime">
+                      <div class="novelWorkflowProgressRow">
+                        <strong id="novelWorkflowProgress-long-novel-generator">待开始</strong>
+                        <span id="novelWorkflowCheckpoint-long-novel-generator">等待执行后生成阶段里程碑</span>
+                      </div>
+                      <div class="novelWorkflowTimeline" data-novel-workflow-timeline="long-novel-generator">
+                        <span class="stageChip" data-stage-chip="idea">创意</span>
+                        <span class="stageChip" data-stage-chip="setup">设定</span>
+                        <span class="stageChip" data-stage-chip="planning">蓝图</span>
+                        <span class="stageChip" data-stage-chip="chapter">正文</span>
+                        <span class="stageChip" data-stage-chip="maintenance">更新</span>
+                      </div>
+                      <div id="novelWorkflowRecommendation-long-novel-generator" class="novelWorkflowRecommendation">推荐下一步：创意发酵 · 目标：把一句话创意扩成可连载的核心种子</div>
+                    </div>
+                  </section>
+                  <section class="novelWorkflowBlock novelWorkflowActionBlock">
+                    <div class="novelWorkflowBlockHead">
+                      <strong>主动作</strong>
+                      <span>从创意、设定、蓝图到正文，按阶段逐步推进。</span>
+                    </div>
+                    <div class="novelWorkflowStages">
+                      <button type="button" data-novel-workflow="long-novel-generator" data-stage="idea">创意发酵</button>
+                      <button type="button" data-novel-workflow="long-novel-generator" data-stage="setup">世界观/角色</button>
+                      <button type="button" data-novel-workflow="long-novel-generator" data-stage="planning">3-5章蓝图</button>
+                      <button type="button" data-novel-workflow="long-novel-generator" data-stage="chapter">写当前章节</button>
+                      <button type="button" data-novel-workflow="long-novel-generator" data-stage="maintenance">状态更新</button>
+                    </div>
+                  </section>
+                </div>
+                <details class="workflowDisclosure workflowAdvanceDisclosure">
+                  <summary>
+                    <span class="workflowAdvanceLabel">进阶控制</span>
+                    <span class="workflowAdvanceHint">模板、阶段接力、接力日志、阶段产物</span>
+                  </summary>
+                  <div class="novelWorkflowDeepControls">
+                    <div class="novelWorkflowArtifactsBlock">
+                      <div class="novelWorkflowArtifactsHead">
+                        <strong>接力与策略</strong>
+                        <span>把当前阶段结果挂到后续可复用的写作上下文里，并让自动接力变得可控。</span>
+                      </div>
+                      <details class="workflowDisclosure">
+                        <summary>展开策略模板与每阶段接力规则</summary>
+                        <div class="novelWorkflowStrategyGrid">
+                          <div class="novelWorkflowStrategyBlock">
+                            <div class="novelWorkflowStrategyHead">
+                              <strong>策略模板</strong>
+                              <span>先选工作模式，再按阶段细调，避免每次从空白策略开始配。</span>
+                            </div>
+                            <div id="novelWorkflowStrategyTemplateSummary-long-novel-generator" class="novelWorkflowStrategyTemplateSummary">当前：默认策略 · 尚未套用模板</div>
+                            <div id="novelWorkflowStrategyTemplates-long-novel-generator" class="novelWorkflowStrategyTemplates"></div>
+                          </div>
+                          <div class="novelWorkflowStrategyBlock">
+                            <div class="novelWorkflowStrategyHead">
+                              <strong>每阶段自动接力策略</strong>
+                              <span>按阶段单独定义接力方式，避免所有阶段都套同一套黑箱规则。</span>
+                            </div>
+                            <div id="novelWorkflowStrategyPanel-long-novel-generator" class="novelWorkflowStrategyPanel"></div>
+                          </div>
+                        </div>
+                      </details>
+                      <details class="workflowDisclosure">
+                        <summary>查看最近自动接力记录</summary>
+                        <div id="novelWorkflowHandoffLog-long-novel-generator" class="novelWorkflowHandoffLog"><div class="novelWorkflowHandoffEmpty">自动接力后，这里会显示写入了哪些字段、写入前后摘要，以及一键撤销入口。</div></div>
+                      </details>
+                      <details class="workflowDisclosure">
+                        <summary>查看阶段产物挂载</summary>
+                        <div id="novelWorkflowArtifacts-long-novel-generator" class="novelWorkflowArtifacts"><div class="novelArtifactEmpty">阶段产物会在你执行工作流后沉淀到这里，后续可一键回填到 Brief / 小说前文 / 章节目标。</div></div>
+                      </details>
+                    </div>
+                  </div>
+                </details>
+              </article>
+              </div>
+            </details>
+          </div>
+        </div>
+        <aside class="serialWorkflowSidebar">
+          <section class="serialControlPanel serialExecutionPanel">
+            <div class="serialPanelHead">
+              <p class="cardLabel">Execution Mode</p>
+              <h3>章节控制台</h3>
+              <p>填写当前章节要求；引擎、单章或连载模式在上方统一选择。</p>
+            </div>
+            <div class="grid three novelMeta">
+              <label>当前章节<input id="chapterNumber" placeholder="例如：1 / 第001章 / 第十章" /></label>
+              <label>章节目标<input id="chapterGoal" placeholder="例如：主角入局、反派登场、埋下玉佩伏笔" /></label>
+              <label>章节字数<input id="chapterLength" value="8000" placeholder="例如：3000 / 5000 / 8000" /></label>
+            </div>
+            <div class="novelQuickActions" aria-label="长篇小说快捷操作">
+              <button id="novelNextChapter" data-novel-action="nextChapter">开始下一章</button>
+              <button id="novelPolishChapter" data-novel-action="polishChapter">本章润色</button>
+              <button id="novelExpandChapter" data-novel-action="expandChapter">字数扩充</button>
+              <button id="novelScoreReview" data-novel-action="scoreReview">自动打分评价</button>
+            </div>
+            <label class="singleChapterAutoOption"><input id="singleChapterAutoSave" type="checkbox" /> 单章创作后自动保存到本地</label>
+            <details class="serialModeDisclosure" id="chapterSaveDock">
+              <summary>
+                <span>保存确认</span>
+                <small>生成后预览、保存或跳过</small>
+              </summary>
+              <div class="chapterSavePath">
+                <label>保存根目录
+                  <div class="pathInputRow">
+                    <input id="chapterSaveRoot" placeholder="默认：/home/administrator/.hermes/writing-studio/chapters，可改为任意本地路径或 Windows 路径" />
+                    <button id="pickChapterSaveRoot" type="button" class="ghost pathPicker">选文件夹</button>
+                  </div>
+                </label>
+                <small>最终会保存到：保存根目录 / 项目标识 / 内容类型 / 标题 / 标题.md</small>
+              </div>
+              <div class="chapterSaveActions">
+                <button id="confirmSaveChapter" type="button">确定保存本章</button>
+                <button id="skipSaveChapter" type="button" class="dangerGhost">暂不保存</button>
+              </div>
+              <div id="chapterSaveStatus" class="statusText">等待章节输出</div>
+            </details>
+            <details class="serialModeDisclosure">
+              <summary>
+                <span>批量返修</span>
+                <small>按章节范围优化已保存正文</small>
+              </summary>
+              <div id="chapterOptimizeDock" class="chapterOptimizeDock">
+                <div>
+                  <p class="cardLabel">Chapter Revision Console</p>
+                  <h3>现有章节优化要求</h3>
+                  <p>针对已经保存到本地的章节，用直白语言要求第几章到第几章增加字数、补充情节、润色语言。</p>
+                </div>
+                <div class="grid three">
+                  <label>从第几章<input id="optimizeFromChapter" placeholder="例如：9" /></label>
+                  <label>到第几章<input id="optimizeToChapter" placeholder="例如：14" /></label>
+                  <label>每章目标字数<input id="optimizeTargetLength" placeholder="例如：10000" /></label>
+                </div>
+                <label>直白优化要求<textarea id="chapterOptimizeInstruction" rows="4" placeholder="例如：第9章到第14章都扩写到10000字；补充县学暗线、沈禾病情压力和陆照夜的动机；语言更直白、更有画面感；保留原剧情，不要改乱设定。"></textarea></label>
+                <div class="chapterSaveActions">
+                  <button id="runChapterOptimization" type="button" class="primary">按要求优化并覆盖保存章节</button>
+                  <span id="chapterOptimizeStatus" class="statusText">等待优化任务</span>
+                </div>
+              </div>
+            </details>
+          </section>
+          <section class="serialControlPanel serialReviewPanel">
+            <div class="serialPanelHead">
+              <p class="cardLabel">Review Mode</p>
+              <h3>评审设置</h3>
+              <p>把速度、成本和评审深度的取舍放在这里，不要混在工作流主面板里。</p>
+            </div>
+            <div class="reviewModeCards" id="reviewModeCards" role="radiogroup" aria-label="自动评审档位">
+              <button type="button" class="reviewModeCard" data-review-mode="off" aria-pressed="false">
+                <strong>关闭评审</strong>
+                <span>只生成正文，最快、最省 token。</span>
+              </button>
+              <button type="button" class="reviewModeCard" data-review-mode="quick" aria-pressed="false">
+                <strong>快速评审</strong>
+                <span>总分 + 3条建议，适合批量试稿。</span>
+              </button>
+              <button type="button" class="reviewModeCard active" data-review-mode="deep" aria-pressed="true">
+                <strong>深度评审</strong>
+                <span>完整分项 + 详细建议，适合定稿前检查。</span>
+              </button>
+            </div>
+            <input id="autoReview" type="hidden" value="true" />
+            <input id="reviewMode" type="hidden" value="deep" />
+            <span id="reviewModeSummary" class="reviewModeSummary">当前：深度评审，会额外调用一次模型换取完整评语。</span>
+          </section>
+        </aside>
+      </div>
+      <div class="novelHint">
+        <span>连续性协议 ON</span><span>人物弧光追踪</span><span>伏笔/回收检测</span><span>网文节奏评分</span>
+      </div>
+    </section>
+
+    <section class="panel skillsPanel ws-settings collapsed" id="skillsPanel">
+      <div class="sectionHead skillsHead">
+        <p class="step">技能</p>
+        <div><h2>写作技能库</h2><p>默认收起，只保留预设和已选摘要；需要手动勾选时再展开完整技能列表。</p></div>
+        <button id="toggleSkillsPanel" class="ghost small skillToggle" type="button" aria-expanded="false">展开技能库</button>
+      </div>
+      <div class="skillToolbar">
+        <button data-preset="wechat">公众号</button>
+        <button data-preset="seo">SEO</button>
+        <button data-preset="polish">去 AI 味润色</button>
+        <button data-preset="research">深度研究</button>
+        <button id="selectInstalled">全选已安装</button>
+        <button id="clearSkills" class="dangerGhost">清空</button>
+      </div>
+      <section id="skillOrchestration" class="skillOrchestration" aria-label="默认小说技能编排">
+        <div class="skillOrchestrationHead">
+          <div>
+            <p class="cardLabel">Fiction Stack</p>
+            <h3>默认小说技能编排</h3>
+            <p>常驻显示长篇中文网文的默认流水线；完整技能卡片仍在下方展开后管理。</p>
+          </div>
+          <button id="applyNovelSkillStack" class="ghost small" type="button">应用小说编排</button>
+        </div>
+        <div id="skillOrchestrationFlow" class="skillOrchestrationFlow">正在加载小说技能编排...</div>
+      </section>
+      <div id="skillsSummary" class="skillsSummary">正在加载技能摘要...</div>
+      <div id="skills" class="skills"><p>正在加载技能...</p></div>
+    </section>
+
+    <section class="actions glass ws-serial">
+      <div class="serialActionStatus ws-serial">
+        <p class="cardLabel">Serial Status</p>
+        <span class="statusText">状态会显示在当前任务执行区。</span>
+      </div>
+    </section>
+
+    <section id="historyPanel" class="panel historyPanel holoShell ws-history">
+      <div class="sectionHead">
+        <p class="step">历史</p>
+        <div><h2>历史任务与继续优化</h2><p>自动保存每次生成结果。可预览历史文章/章节，并一键载入继续润色、扩写或评审。</p></div>
+      </div>
+      <div class="historyGrid">
+        <div>
+          <div class="historyToolbar">
+            <button id="refreshHistory" class="ghost small">刷新历史</button>
+            <span id="historyStatus" class="statusText"></span>
+          </div>
+          <div id="historyList" class="historyList"><p>暂无历史任务</p></div>
+        </div>
+        <aside id="historyPreview" class="historyPreview empty">
+          <p class="cardLabel">History Preview</p>
+          <h3>选择一个历史任务</h3>
+          <p>这里会显示标题、时间、评分、原始需求和输出摘要。</p>
+        </aside>
+      </div>
+      <div class="continueBox">
+        <label>继续优化要求<textarea id="continueInstruction" rows="3" placeholder="例如：保留剧情，增强主角心理、冲突压迫感和结尾钩子；或按评分建议继续修改。"></textarea></label>
+        <div class="novelQuickActions">
+          <button id="loadHistoryToEditor">载入到编辑器</button>
+          <button id="continuePolish" data-continue-type="polish">继续润色</button>
+          <button id="continueExpand" data-continue-type="expand">继续扩写</button>
+          <button id="continueReview" data-continue-type="review">继续评审/打分</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="workspace resultWorkbench ws-create ws-serial">
+      <div class="panel result resultPrimary">
+        <div class="sectionHead compact resultHead">
+          <p class="step">输出</p>
+          <div><h2>输出结果</h2><p>生成的文章、小说正文或评审诊断会显示在这里。</p></div>
+          <div class="outputMeta" aria-label="输出状态">
+            <span>Markdown</span>
+            <span>长文编辑</span>
+            <span>可复制</span>
+          </div>
+        </div>
+        <textarea id="output" rows="22" placeholder="生成的文章、小说或评审结果会显示在这里"></textarea>
+      </div>
+      <details id="scorePanel" class="panel score scoreDisclosure">
+        <summary class="scoreSummary">
+          <span><b>自动评分</b><small>总分、分项诊断和可执行修改建议</small></span>
+          <em>展开诊断</em>
+        </summary>
+        <div id="scoreBox" class="scoreBox empty" aria-live="polite">
+          <div class="scoreEmptyState">
+            <strong>暂无评分</strong>
+            <p>生成内容后，这里会自动显示总分、分项图表和修改建议。</p>
+          </div>
+        </div>
+      </details>
+    </section>
+    </div>
+  </main>
+
+  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3"></script>
+    <!-- app.js cache token includes pipeline-jobs-1 via query below -->
+    <!-- cache-bust: pipeline-jobs-1 -->
+<script type="module" src="/particle-background.mjs?v=1"></script>
+</body>
+</html>

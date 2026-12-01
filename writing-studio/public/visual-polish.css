@@ -1,0 +1,534 @@
+/* Visual polish pass for creation workspace: denser, calmer, more product-like. */
+
+main{
+  width:min(1440px,calc(100% - 72px));
+}
+
+.panel,.actions{
+  border-color:rgba(146,197,255,.13);
+  background:
+    radial-gradient(circle at 12% 0%,rgba(0,245,255,.08),transparent 34%),
+    linear-gradient(145deg,rgba(8,15,32,.84),rgba(5,9,22,.58));
+  box-shadow:
+    0 18px 54px rgba(0,0,0,.26),
+    inset 0 1px rgba(255,255,255,.055);
+}
+
+.panel::before,.actions::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(90deg,rgba(255,255,255,.06),transparent 24%,transparent 76%,rgba(0,245,255,.035));
+  opacity:.55;
+}
+
+.panel>* ,.actions>*{position:relative;z-index:1}
+
+.sectionHead{
+  gap:13px;
+  margin-bottom:15px;
+}
+.sectionHead h2{
+  font-size:21px;
+  letter-spacing:-.035em;
+  color:#f3fbff;
+}
+.sectionHead p{
+  max-width:760px;
+  color:#8ea6ba;
+}
+.step{
+  min-width:38px;
+  height:38px;
+  border-radius:14px;
+  background:
+    radial-gradient(circle at 35% 25%,rgba(255,255,255,.18),transparent 32%),
+    linear-gradient(145deg,rgba(0,245,255,.12),rgba(64,255,178,.055));
+}
+
+.workspaceTabs{
+  margin-bottom:16px;
+  border-radius:22px;
+  background:rgba(3,7,18,.86);
+}
+.workspaceTab{
+  min-height:54px;
+  padding:10px 13px;
+}
+.workspaceTab b{font-size:13.5px}
+.workspaceTab span{font-size:10.5px;color:#87a0b3}
+
+.composer{
+  gap:15px;
+}
+.composerCore.grid.three{
+  grid-template-columns:1fr 1fr .72fr;
+}
+.textGrid{
+  grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);
+}
+.textGrid textarea#brief{min-height:140px}
+.textGrid textarea#sourceText{min-height:180px}
+
+label{
+  color:#d9ecf8;
+  letter-spacing:.01em;
+}
+input,select,textarea{
+  min-height:42px;
+  border-color:rgba(151,207,255,.16);
+  background:linear-gradient(180deg,rgba(4,10,22,.78),rgba(2,6,15,.72));
+  box-shadow:inset 0 1px rgba(255,255,255,.04);
+}
+input::placeholder,textarea::placeholder{color:rgba(142,166,186,.58)}
+
+.skillsPanel{
+  padding:14px 16px 15px;
+  gap:11px;
+  border-color:rgba(64,255,178,.15);
+  background:
+    radial-gradient(circle at 12% 0%,rgba(64,255,178,.08),transparent 32%),
+    linear-gradient(145deg,rgba(7,15,26,.82),rgba(5,9,20,.58));
+}
+.skillsHead{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:12px;
+}
+.skillsHead h2{
+  font-size:19px;
+}
+.skillsHead p:not(.step){
+  font-size:12px;
+  line-height:1.45;
+}
+.skillToggle{
+  border-radius:999px!important;
+  min-height:34px!important;
+  padding:7px 12px!important;
+  background:rgba(64,255,178,.07)!important;
+  border-color:rgba(64,255,178,.23)!important;
+  color:#c9ffe5!important;
+}
+.skillToolbar{
+  padding:8px;
+  border:1px solid rgba(151,207,255,.11);
+  border-radius:16px;
+  background:rgba(0,0,0,.16);
+}
+.skillToolbar button{
+  border-radius:999px!important;
+  min-height:32px;
+  padding:7px 11px;
+  background:rgba(255,255,255,.045)!important;
+  border-color:rgba(151,207,255,.13)!important;
+}
+.skillToolbar button:hover{
+  transform:translateY(-1px);
+  border-color:rgba(0,245,255,.3)!important;
+}
+.skillsSummary{
+  grid-template-columns:auto auto minmax(0,1fr);
+  gap:11px;
+  padding:11px 13px;
+  border-radius:17px;
+  background:
+    linear-gradient(135deg,rgba(64,255,178,.075),rgba(0,245,255,.035)),
+    rgba(255,255,255,.02);
+}
+.skillsSummary span{
+  min-width:88px;
+  padding:8px 10px;
+  border-radius:13px;
+  border:1px solid rgba(64,255,178,.13);
+  background:rgba(0,0,0,.13);
+}
+.skillsSummary b{
+  font-size:18px;
+}
+.skillsSummary em{
+  align-self:center;
+  padding-left:2px;
+  color:#bad6e4;
+}
+.skills{
+  grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+  max-height:340px;
+  padding:2px 6px 2px 0;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(0,245,255,.35) rgba(255,255,255,.04);
+}
+.skill{
+  border-radius:16px;
+  padding:11px 12px;
+  background:linear-gradient(145deg,rgba(255,255,255,.04),rgba(255,255,255,.018));
+}
+.skill:hover{
+  border-color:rgba(0,245,255,.22);
+  background:rgba(0,245,255,.035);
+}
+
+.actions{
+  grid-template-columns:minmax(0,1fr) auto auto;
+  gap:12px;
+  padding:12px 14px;
+  border-radius:20px;
+}
+.actionTitle{
+  font-size:13px;
+}
+.actionSub{
+  font-size:11.5px;
+}
+.actionButtons button{
+  border-radius:12px!important;
+}
+
+.workspace{
+  grid-template-columns:minmax(0,1.34fr) minmax(380px,.66fr);
+  gap:18px;
+  align-items:stretch;
+}
+.result,.score{
+  padding:0;
+  gap:0;
+  overflow:hidden;
+  border-radius:24px;
+}
+.resultHead{
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:12px;
+  margin:0;
+  padding:18px 20px 14px;
+  border-bottom:1px solid rgba(151,207,255,.11);
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.015));
+}
+.resultHead h2{
+  font-size:20px;
+}
+.resultHead p:not(.step){
+  font-size:12px;
+  color:#8da7bb;
+}
+.outputMeta{
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:6px;
+}
+.outputMeta span{
+  display:inline-flex;
+  align-items:center;
+  min-height:24px;
+  padding:4px 8px;
+  border:1px solid rgba(0,245,255,.18);
+  border-radius:999px;
+  background:rgba(0,245,255,.055);
+  color:#bdfbff;
+  font-family:var(--mono);
+  font-size:10px;
+  letter-spacing:.04em;
+}
+.scoreMeta span{
+  border-color:rgba(64,255,178,.18);
+  background:rgba(64,255,178,.06);
+  color:#caffdf;
+}
+.result textarea#output{
+  border:0;
+  border-radius:0;
+  min-height:650px;
+  height:clamp(650px,66vh,900px);
+  padding:22px 24px;
+  background:
+    linear-gradient(90deg,rgba(0,245,255,.035),transparent 1px) 0 0/42px 42px,
+    linear-gradient(180deg,rgba(5,12,24,.92),rgba(2,6,14,.96));
+  color:#eaf7ff;
+  font-family:Inter,"Noto Sans SC",system-ui,sans-serif;
+  font-size:15.5px;
+  line-height:1.78;
+  letter-spacing:.01em;
+  box-shadow:none;
+}
+.result textarea#output:focus{
+  box-shadow:inset 0 0 0 2px rgba(0,245,255,.22);
+}
+.scoreBox{
+  border:0;
+  border-radius:0;
+  min-height:650px;
+  height:clamp(650px,66vh,900px);
+  padding:20px 22px;
+  background:
+    radial-gradient(circle at 100% 0%,rgba(64,255,178,.09),transparent 28%),
+    linear-gradient(180deg,rgba(5,13,23,.92),rgba(2,7,14,.96));
+  color:#d5f2e4;
+  font-size:13.5px;
+  line-height:1.72;
+}
+.scoreBox.empty{
+  place-items:center;
+  color:#82a395;
+  background:
+    radial-gradient(circle at center,rgba(64,255,178,.09),transparent 34%),
+    linear-gradient(180deg,rgba(5,13,23,.9),rgba(2,7,14,.96));
+}
+.scoreBox.empty::before{
+  content:"等待评分结果";
+  display:grid;
+  place-items:center;
+  width:120px;
+  height:120px;
+  margin-bottom:12px;
+  border:1px solid rgba(64,255,178,.18);
+  border-radius:50%;
+  color:#bfffdc;
+  background:rgba(64,255,178,.045);
+  box-shadow:0 0 42px rgba(64,255,178,.08);
+}
+
+/* Graph workspace polish: make it a real relationship console, not a form dump. */
+.ws-graph.workspaceVisible .composer{
+  gap:18px;
+}
+.ws-graph.workspaceVisible .localImport{
+  grid-template-columns:minmax(300px,.28fr) minmax(0,1fr);
+  gap:18px;
+}
+.ws-graph.workspaceVisible .localImport>div:first-child,
+.ws-graph.workspaceVisible .localImportControls{
+  border-radius:22px;
+  background:
+    radial-gradient(circle at 18% 0%,rgba(0,245,255,.10),transparent 34%),
+    linear-gradient(145deg,rgba(7,15,31,.78),rgba(3,8,20,.62));
+}
+.ws-graph.workspaceVisible #webnovelBridgeCard{
+  grid-column:1/-1;
+  display:grid;
+  grid-template-columns:minmax(230px,.22fr) minmax(0,1fr);
+  gap:16px 18px;
+  padding:0;
+  overflow:hidden;
+  border-radius:28px;
+  border-color:rgba(0,245,255,.24);
+  background:
+    radial-gradient(circle at 8% 0%,rgba(0,245,255,.16),transparent 34%),
+    radial-gradient(circle at 92% 12%,rgba(64,255,178,.10),transparent 30%),
+    linear-gradient(145deg,rgba(5,13,28,.92),rgba(3,7,18,.72));
+  box-shadow:0 28px 90px rgba(0,0,0,.32), inset 0 1px rgba(255,255,255,.06);
+}
+.ws-graph.workspaceVisible #webnovelBridgeCard>.cardLabel,
+.ws-graph.workspaceVisible #webnovelBridgeCard>h3{
+  margin:0;
+  padding-left:24px;
+  grid-column:1/2;
+}
+.ws-graph.workspaceVisible #webnovelBridgeCard>.cardLabel{
+  padding-top:22px;
+  color:#8ff7ff;
+}
+.ws-graph.workspaceVisible #webnovelBridgeCard>h3{
+  align-self:start;
+  font-size:24px;
+  line-height:1.12;
+  letter-spacing:-.04em;
+  color:#f0feff;
+}
+.ws-graph.workspaceVisible #webnovelBridgeCard>label{
+  grid-column:1/2;
+  margin:0 0 0 24px;
+  padding:14px;
+  border:1px solid rgba(155,233,255,.13);
+  border-radius:18px;
+  background:rgba(0,0,0,.18);
+}
+.ws-graph.workspaceVisible #webnovelBridgeCard>.bridgeActions:not(.graphPane .bridgeActions){
+  grid-column:1/2;
+  margin:0 0 22px 24px;
+  align-self:start;
+}
+.ws-graph.workspaceVisible #webnovelBridgeCard>.bridgeActions:not(.graphPane .bridgeActions) button{
+  width:100%;
+  justify-content:center;
+}
+.ws-graph.workspaceVisible .graphSubTabs{
+  grid-column:2/3;
+  grid-row:1/3;
+  align-self:start;
+  margin:22px 24px 0 0;
+  padding:8px;
+  border-radius:20px;
+  border-color:rgba(155,233,255,.16);
+  background:rgba(0,0,0,.22);
+  box-shadow:inset 0 1px rgba(255,255,255,.04);
+}
+.ws-graph.workspaceVisible .graphSubTab{
+  min-height:58px;
+  padding:12px 14px!important;
+  border-radius:15px!important;
+  font-weight:760;
+}
+.ws-graph.workspaceVisible .graphSubTab span{
+  margin-top:3px;
+  color:#86aabd;
+}
+.ws-graph.workspaceVisible .graphSubTab.active{
+  box-shadow:0 0 30px rgba(0,245,255,.11), inset 0 0 24px rgba(64,255,178,.055)!important;
+}
+.ws-graph.workspaceVisible .graphPane{
+  grid-column:2/3;
+  margin:0 24px 24px 0;
+  padding:18px;
+  border:1px solid rgba(155,233,255,.13);
+  border-radius:24px;
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.045),rgba(255,255,255,.012)),
+    rgba(0,0,0,.14);
+  box-shadow:inset 0 1px rgba(255,255,255,.04);
+}
+.ws-graph.workspaceVisible .graph-query{
+  grid-template-columns:minmax(280px,.36fr) minmax(0,1fr);
+  align-items:start;
+  gap:14px;
+}
+.ws-graph.workspaceVisible .graph-query>label{
+  padding:16px;
+  border:1px solid rgba(0,245,255,.16);
+  border-radius:18px;
+  background:linear-gradient(145deg,rgba(0,245,255,.065),rgba(255,255,255,.018));
+}
+.ws-graph.workspaceVisible .graph-query>.bridgeActions{
+  grid-column:1/2;
+  display:grid;
+  gap:10px;
+}
+.ws-graph.workspaceVisible .graph-query>.bridgeActions button{
+  width:100%;
+  min-height:44px;
+  justify-content:center;
+}
+.ws-graph.workspaceVisible #webnovelQueryInfo,
+.ws-graph.workspaceVisible #webnovelReviewInfo{
+  min-height:210px;
+  border-radius:20px;
+  padding:16px;
+  background:
+    radial-gradient(circle at 100% 0%,rgba(64,255,178,.07),transparent 30%),
+    rgba(2,8,20,.58);
+}
+.ws-graph.workspaceVisible #webnovelQueryInfo{
+  grid-column:2/3;
+  grid-row:1/3;
+}
+.ws-graph.workspaceVisible #webnovelReviewInfo{
+  grid-column:2/3;
+}
+.ws-graph.workspaceVisible .graph-obsidian{
+  grid-template-columns:minmax(300px,.34fr) minmax(0,1fr);
+  align-items:start;
+  gap:14px;
+}
+.ws-graph.workspaceVisible .graph-obsidian>label{
+  grid-column:1/2;
+  padding:16px;
+  border:1px solid rgba(64,255,178,.16);
+  border-radius:18px;
+  background:linear-gradient(145deg,rgba(64,255,178,.065),rgba(255,255,255,.018));
+}
+.ws-graph.workspaceVisible .graph-obsidian>.bridgeActions{
+  grid-column:1/2;
+  display:grid;
+  gap:10px;
+}
+.ws-graph.workspaceVisible .graph-obsidian>.bridgeActions button{
+  width:100%;
+  min-height:42px;
+  justify-content:center;
+}
+.ws-graph.workspaceVisible #webnovelObsidianInfo,
+.ws-graph.workspaceVisible #webnovelObsidianOverviewInfo{
+  grid-column:2/3;
+  min-height:250px;
+  border-radius:20px;
+  padding:16px;
+  background:
+    radial-gradient(circle at 100% 0%,rgba(0,245,255,.075),transparent 30%),
+    rgba(2,8,20,.58);
+}
+.ws-graph.workspaceVisible .bridgePlaceholder{
+  min-height:112px;
+  display:grid;
+  place-items:center;
+  text-align:center;
+  color:#7fa4b7;
+  border:1px dashed rgba(155,233,255,.18);
+  border-radius:16px;
+  background:rgba(255,255,255,.018);
+}
+.ws-graph.workspaceVisible .bridgeInfoCard,
+.ws-graph.workspaceVisible .bridgeSection{
+  border-radius:18px;
+}
+.ws-graph.workspaceVisible .bridgeMetricGrid{
+  grid-template-columns:repeat(auto-fit,minmax(128px,1fr));
+}
+.ws-graph.workspaceVisible .bridgeNoteList,
+.ws-graph.workspaceVisible .bridgeReviewSectionList{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:10px;
+}
+
+@media (max-width:1080px){
+  .ws-graph.workspaceVisible .localImport,
+  .ws-graph.workspaceVisible #webnovelBridgeCard,
+  .ws-graph.workspaceVisible .graph-query,
+  .ws-graph.workspaceVisible .graph-obsidian{
+    grid-template-columns:1fr;
+  }
+  .ws-graph.workspaceVisible #webnovelBridgeCard>.cardLabel,
+  .ws-graph.workspaceVisible #webnovelBridgeCard>h3,
+  .ws-graph.workspaceVisible #webnovelBridgeCard>label,
+  .ws-graph.workspaceVisible #webnovelBridgeCard>.bridgeActions:not(.graphPane .bridgeActions),
+  .ws-graph.workspaceVisible .graphSubTabs,
+  .ws-graph.workspaceVisible .graphPane,
+  .ws-graph.workspaceVisible #webnovelQueryInfo,
+  .ws-graph.workspaceVisible #webnovelReviewInfo,
+  .ws-graph.workspaceVisible #webnovelObsidianInfo,
+  .ws-graph.workspaceVisible #webnovelObsidianOverviewInfo{
+    grid-column:1/-1;
+    margin-left:18px;
+    margin-right:18px;
+  }
+}
+
+
+@media (min-width:1320px){
+  main{width:min(1460px,calc(100% - 84px))}
+  .workspace{grid-template-columns:minmax(0,1.38fr) minmax(400px,.62fr)}
+}
+
+@media (max-width:1080px){
+  main{width:min(100% - 32px,980px)}
+  .composerCore.grid.three,.textGrid,.workspace{grid-template-columns:1fr}
+  .result textarea#output,.scoreBox{height:auto;min-height:540px}
+  .resultHead{grid-template-columns:auto minmax(0,1fr)}
+  .outputMeta{grid-column:1/-1;justify-content:flex-start}
+  .actions{grid-template-columns:1fr}
+}
+
+@media (max-width:720px){
+  main{width:calc(100% - 24px)}
+  .skillsHead{grid-template-columns:auto minmax(0,1fr)}
+  .skillToggle{grid-column:1/-1;justify-self:start}
+  .skillToolbar{gap:6px}
+  .skillsSummary{grid-template-columns:1fr 1fr}
+  .skillsSummary em{grid-column:1/-1;white-space:normal}
+  .resultHead{padding:15px 16px 12px}
+  .result textarea#output,.scoreBox{min-height:460px;padding:17px}
+}

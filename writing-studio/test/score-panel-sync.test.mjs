@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const appJs = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+const serverJs = readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+
+assert.match(serverJs, /if \(!isScoreReview && body\.autoReview !== false\) \{[\s\S]*reviewPrompt = buildReviewPrompt\(\{ input: runInput, output \}\);[\s\S]*reviewRawOutput = await modelCall\(reviewPrompt\);[\s\S]*structured = extractStructuredReviewFromOutput\(reviewRawOutput\);[\s\S]*\}/, 'server should only run second-pass review for generation actions when autoReview is enabled');
+assert.match(serverJs, /const prompt = isScoreReview\s*\? buildReviewPrompt\(\{ input: promptInput, output: boundSourceContext \}\)\s*:\s*buildPrompt\(promptInput\)/, 'standalone scoreReview should use the dedicated review prompt instead of generating replacement prose');
+assert.match(appJs, /const willAutoReview = payload\.autoReview !== false;/, 'run flow should branch status and completion copy by autoReview toggle');
+assert.match(appJs, /function setReviewMode\(mode = 'deep'\)/, 'frontend should centralize review mode card state');
+assert.match(appJs, /document\.querySelectorAll\('\[data-review-mode\]'\)\.forEach\(btn => \{/, 'frontend should bind review mode cards');
+assert.match(appJs, /const reviewMode = payload\.reviewMode === 'quick' \? 'quick' : 'deep';/, 'run flow should branch status copy by review mode');
+assert.match(appJs, /renderScore\(data\.review \|\| data\.score, data\.reviewRawOutput \|\| '', data\.score\?\.stats\);/, 'run flow should preserve local text stats while rendering the dedicated review');
+assert.match(appJs, /当前仍使用系统基础评分或手动打分；如果想看更细的评语，请打开“生成后自动评审”。/, 'score panel should explain the fallback state when autoReview is off');
+assert.match(appJs, /快速评审：只给总分和建议。/, 'score panel should explain quick review mode clearly');
+assert.match(html, /id="autoReview" type="hidden" value="true"/, 'actions area should keep autoReview as hidden state for compatibility');
+assert.match(html, /id="reviewMode" type="hidden" value="deep"/, 'actions area should keep reviewMode as hidden state for compatibility');
+assert.match(html, /class="reviewModeCard active" data-review-mode="deep"/, 'review mode cards should default to deep review');
+assert.match(html, /data-review-mode="off"/, 'review mode cards should expose off mode');
+assert.match(html, /data-review-mode="quick"/, 'review mode cards should expose quick mode');
+assert.match(html, /data-review-mode="deep"/, 'review mode cards should expose deep mode');
+assert.match(html, /当前：深度评审，会额外调用一次模型换取完整评语。/, 'actions area should summarize current review mode');
+assert.match(html, /总分 \+ 3条建议/, 'review mode cards should expose quick review copy');
+assert.match(html, /只生成正文，最快、最省 token。/, 'review mode cards should explain off mode');
+assert.match(appJs, /if \(task\.review \|\| task\.score\) renderScore\(task\.review \|\| task\.score, task\.rawOutput \|\| task\.output \|\| '', task\.score\?\.stats\);/, 'history reload should preserve structured review and local text stats');
+assert.match(appJs, /function renderScore\(score = \{\}, rawOutput = '', fallbackStats = null\)/, 'score renderer should accept stats separately from the review');
+assert.match(appJs, /const stats = fallbackStats \|\| score\.stats \|\| \{ characters: 0, paragraphs: 0, sentences: 0, aiSmellMarkers: 0 \};/, 'score renderer should prefer explicitly supplied local text stats');
+assert.match(appJs, /const scoreTargetLength = \$\('genre'\)\.value === 'novel' \? \(\$\('chapterLength'\)\?\.value \|\| \$\('targetLength'\)\.value\) : \$\('targetLength'\)\.value;/, 'manual scoring should prefer the novel chapter target length');
+assert.match(appJs, /genre: \$\('genre'\)\.value, targetLength: scoreTargetLength/, 'manual scoring should submit the effective requested target length');
+assert.match(serverJs, /scoreText\(output, runInput\.genre \|\| 'article', runInput\.targetLength\)/, 'run scoring should use the requested target length');
+assert.match(serverJs, /scoreText\(body\.text \|\| '', body\.genre \|\| 'article', body\.targetLength\)/, 'manual scoring endpoint should use the requested target length');
+assert.match(appJs, /class=\"scoreRing\"/, 'score panel should render a chart-like score ring');
+assert.match(html, /<div class="scoreEmptyState">/, 'score panel should use a structured empty state');
+assert.match(css, /\.scoreRing\{--score:0;position:relative;/, 'score panel should style a radial score ring');
+assert.match(css, /\.scoreDimensionCard\{display:grid;gap:10px;/, 'score panel should style detailed dimension cards');
