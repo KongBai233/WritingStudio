@@ -4969,8 +4969,15 @@ async function confirmSaveChapter(options = {}) {
     || (saveSerialProjectId && saveSerialProjectId !== String(serialState.projectId || ''))
     || (saveBatchId && (saveBatchId !== String(serialState.batchId || '')
       || saveChapterNumber !== Number(serialState.nextChapter || 0)))) return chapter;
-  $('chapterSaveStatus').textContent = `已保存：${chapter.title} → ${chapter.filePath}`;
-  setStatus(`本章已保存：${chapter.filePath}`, 'ok');
+  const obsidianNote = chapter.obsidianSync?.synced
+    ? ` · 已同步到 Obsidian：${chapter.obsidianSync.relPath || chapter.obsidianSync.filePath}`
+    : '';
+  const obsidianBadgeParts = [];
+  if (chapter.obsidianSync?.synced) obsidianBadgeParts.push('章节已同步');
+  if (chapter.obsidianScoreSync?.synced) obsidianBadgeParts.push('评分已同步');
+  if (obsidianBadgeParts.length) updateObsidianBadge({ text: obsidianBadgeParts.join(' · '), level: 'ok' });
+  $('chapterSaveStatus').textContent = `已保存：${chapter.title} → ${chapter.filePath}${obsidianNote}`;
+  setStatus(`本章已保存：${chapter.filePath}${obsidianNote}`, 'ok');
   if (serialState.active && !options.silent) {
     await continueSerialAfterDecision(true, {
       projectEpoch: saveOwner.projectEpoch,
@@ -5595,6 +5602,116 @@ if ($('buildWebnovelObsidianPage')) $('buildWebnovelObsidianPage').onclick = () 
 if ($('exportWebnovelObsidianPage')) $('exportWebnovelObsidianPage').onclick = () => buildWebnovelObsidianPageAction(true);
 if ($('buildWebnovelObsidianOverview')) $('buildWebnovelObsidianOverview').onclick = () => buildWebnovelObsidianOverviewAction(false);
 if ($('exportWebnovelObsidianOverview')) $('exportWebnovelObsidianOverview').onclick = () => buildWebnovelObsidianOverviewAction(true);
+const OBSIDIAN_BADGE_KEY = 'writingStudio.obsidianSyncBadge';
+const OBSIDIAN_HISTORY_KEY = 'writingStudio.obsidianSyncHistory';
+const OBSIDIAN_HISTORY_LIMIT = 50;
+function renderObsidianBadgeRec(rec) {
+  const badge = $('obsidianSyncBadge');
+  if (!badge) return;
+  if (!rec || !rec.text) { badge.hidden = true; return; }
+  const colorMap = { ok: '#2e7d32', warn: '#b26a00', error: '#c62828' };
+  const color = colorMap[rec.level] || colorMap.ok;
+  badge.hidden = false;
+  const time = rec.at ? new Date(rec.at).toLocaleTimeString() : '';
+  badge.textContent = `● Obsidian：${rec.text}${time ? ` · ${time}` : ''}`;
+  badge.title = `最近一次 Obsidian 同步：${rec.text}${rec.at ? ` @ ${new Date(rec.at).toLocaleString()}` : ''}`;
+  badge.style.cssText = `display:inline-block;margin-top:4px;padding:2px 8px;border-radius:10px;font-size:12px;color:${color};background:${color}1a;border:1px solid ${color}55;`;
+}
+function readObsidianHistory() {
+  try {
+    const raw = localStorage.getItem(OBSIDIAN_HISTORY_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+function renderObsidianHistory() {
+  const list = $('obsidianHistoryList');
+  if (!list) return;
+  const arr = readObsidianHistory();
+  list.textContent = '';
+  if (!arr.length) {
+    const li = document.createElement('li');
+    li.textContent = '暂无同步记录';
+    li.style.cssText = 'color:#888;font-size:12px;';
+    list.appendChild(li);
+    return;
+  }
+  const colorMap = { ok: '#2e7d32', warn: '#b26a00', error: '#c62828' };
+  for (const item of arr) {
+    const li = document.createElement('li');
+    li.style.cssText = 'display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:12px;border-bottom:1px dashed #ddd;';
+    const t = document.createElement('span');
+    t.textContent = item.at ? new Date(item.at).toLocaleString() : '';
+    t.style.cssText = 'color:#888;white-space:nowrap;';
+    const dot = document.createElement('span');
+    dot.textContent = '●';
+    dot.style.color = colorMap[item.level] || colorMap.ok;
+    const txt = document.createElement('span');
+    txt.textContent = item.text || '';
+    li.appendChild(t);
+    li.appendChild(dot);
+    li.appendChild(txt);
+    list.appendChild(li);
+  }
+}
+function pushObsidianHistory(rec) {
+  const arr = readObsidianHistory();
+  arr.unshift({ ...rec, id: 'h-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) });
+  if (arr.length > OBSIDIAN_HISTORY_LIMIT) arr.length = OBSIDIAN_HISTORY_LIMIT;
+  try { localStorage.setItem(OBSIDIAN_HISTORY_KEY, JSON.stringify(arr)); } catch {}
+  renderObsidianHistory();
+}
+function clearObsidianHistory() {
+  try { localStorage.removeItem(OBSIDIAN_HISTORY_KEY); } catch {}
+  renderObsidianHistory();
+}
+function updateObsidianBadge({ text, level = 'ok', at = Date.now() } = {}) {
+  const rec = { text, level, at };
+  try { localStorage.setItem(OBSIDIAN_BADGE_KEY, JSON.stringify(rec)); } catch {}
+  renderObsidianBadgeRec(rec);
+  pushObsidianHistory(rec);
+}
+function loadObsidianBadge() {
+  try {
+    const raw = localStorage.getItem(OBSIDIAN_BADGE_KEY);
+    if (raw) renderObsidianBadgeRec(JSON.parse(raw));
+  } catch {}
+}
+loadObsidianBadge();
+renderObsidianHistory();
+if ($('clearObsidianHistory')) $('clearObsidianHistory').onclick = () => clearObsidianHistory();
+if ($('syncProjectToObsidian')) {
+  $('syncProjectToObsidian').onclick = async () => {
+    const owner = currentNovelProjectOperation('sync-obsidian');
+    if (!owner) {
+      setStatus('请先读取并识别小说项目，再同步到 Obsidian Vault', 'error');
+      return;
+    }
+    const btn = $('syncProjectToObsidian');
+    const oldDisabled = btn.disabled;
+    btn.disabled = true;
+    try {
+      const { projectPath, result } = await api('/api/obsidian/sync-project', {
+        method: 'POST',
+        body: JSON.stringify({ projectPath: owner.projectPath, projectId: owner.projectId })
+      });
+      if (result.synced) {
+        setStatus(`已将 ${result.count} 个文件同步到 Obsidian Vault：${projectPath}`, 'ok');
+        updateObsidianBadge({ text: `项目已同步 ${result.count} 个文件`, level: 'ok' });
+      } else if (result.reason === 'obsidian-disabled') {
+        setStatus('Obsidian 同步未启用。请在设置中配置 obsidianVault 并开启 obsidianSyncEnabled', 'warn');
+      } else if (result.reason === 'vault-unavailable') {
+        setStatus('Obsidian Vault 不可用，请检查路径是否存在且可写', 'error');
+      } else {
+        setStatus(`同步完成，已写入 ${result.count} 个文件；跳过 ${(result.skipped || []).length} 个`, 'ok');
+      }
+    } catch (e) {
+      setStatus(`同步失败：${e?.message || String(e)}`, 'error');
+    } finally {
+      btn.disabled = oldDisabled;
+    }
+  };
+}
 $('copyOutput').onclick = async () => {
   await navigator.clipboard.writeText($('output').value);
   setStatus('已复制输出到剪贴板', 'ok');

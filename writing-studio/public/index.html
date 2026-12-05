@@ -672,8 +672,15 @@
               <div class="chapterSaveActions">
                 <button id="confirmSaveChapter" type="button">确定保存本章</button>
                 <button id="skipSaveChapter" type="button" class="dangerGhost">暂不保存</button>
+                <button id="syncProjectToObsidian" type="button" class="ghost" title="将当前项目的正文、沉淀、设定、评审一次性同步到 Obsidian Vault">同步到 Obsidian</button>
               </div>
               <div id="chapterSaveStatus" class="statusText">等待章节输出</div>
+              <div id="obsidianSyncBadge" class="obsidianSyncBadge" hidden></div>
+              <details id="obsidianHistoryPanel" style="margin-top:6px;">
+                <summary style="cursor:pointer;font-size:13px;">同步历史</summary>
+                <ol id="obsidianHistoryList" style="list-style:none;margin:6px 0 0;padding:0;max-height:180px;overflow:auto;"></ol>
+                <button id="clearObsidianHistory" type="button" class="ghost" style="margin-top:6px;font-size:12px;">清空历史</button>
+              </details>
             </details>
             <details class="serialModeDisclosure">
               <summary>

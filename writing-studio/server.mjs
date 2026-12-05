@@ -40,6 +40,7 @@ import {
 import { runAutomaticNovelPipeline } from './novel-pipeline-runner.mjs';
 import { createNovelPipelineJobController, startAutomaticNovelPipelineJob } from './novel-pipeline-jobs.mjs';
 import { unassessedNovelPublicationAssessment } from './novel-quality-verification.mjs';
+import { obsidianStatus, ensureObsidianVault, syncChapterToObsidian, syncMemoryToObsidian, syncSettingToObsidian, syncScoreToObsidian, syncProjectToObsidian } from './obsidian-sync.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
@@ -322,6 +323,18 @@ async function executePersistedNovelPipelineStage(initialPipeline, retry = false
     pipelineStore.write(pipeline);
     result = persistNovelPipelineStageOutput(pipeline, stage, result, { defaultChapterDir: chapterDir });
     pipeline = completeNovelPipelineStage(pipeline, stage, result);
+    try {
+      if (stage === 'settle' && result?.settlement?.written && result.settlement.filePath) {
+        const memoryText = fs.readFileSync(result.settlement.filePath, 'utf8');
+        syncMemoryToObsidian(readConfig(), {
+          chapterNumber: String(pipeline.chapterNumber || pipeline.inputSnapshot?.chapterNumber || '').trim(),
+          content: memoryText,
+          savedAt: new Date().toISOString()
+        });
+      }
+    } catch (obsidianError) {
+      console.warn('[obsidian-sync] 沉淀同步到 vault 失败：', obsidianError?.message || obsidianError);
+    }
     pipelineStore.write(pipeline);
     return { pipeline, error: null };
   } catch (error) {
@@ -846,6 +859,38 @@ const server = http.createServer(async (req, res) => {
         return sendPipelineOutcome(res, retryOutcome, { accepted: pipeline.executionMode === 'automatic' });
       }
     }
+    if (url.pathname === '/api/obsidian/status' && req.method === 'GET') {
+      return send(res, 200, { obsidian: obsidianStatus(readConfig()) });
+    }
+    if (url.pathname === '/api/obsidian/ensure' && req.method === 'POST') {
+      const body = await readJson(req);
+      const status = obsidianStatus(readConfig());
+      const targetVault = String(body.vault || status.vault || '').trim();
+      if (!targetVault) return send(res, 400, { error: '未配置 obsidianVault 路径' });
+      ensureObsidianVault(targetVault);
+      return send(res, 200, { obsidian: obsidianStatus(readConfig()), ensured: targetVault });
+    }
+    if (url.pathname === '/api/obsidian/sync' && req.method === 'POST') {
+      const body = await readJson(req);
+      const config = readConfig();
+      const kind = String(body.kind || 'chapter').trim();
+      let result;
+      if (kind === 'memory') result = syncMemoryToObsidian(config, body);
+      else if (kind === 'setting') result = syncSettingToObsidian(config, body);
+      else if (kind === 'score') result = syncScoreToObsidian(config, body);
+      else result = syncChapterToObsidian(config, body);
+      return send(res, 200, { result });
+    }
+    if (url.pathname === '/api/obsidian/sync-project' && req.method === 'POST') {
+      const body = await readJson(req);
+      const projectPath = String(body.projectPath || '').trim();
+      const projectId = String(body.projectId || '').trim();
+      if (!projectPath || !projectId) return send(res, 400, { error: '需要 projectPath 与 projectId' });
+      const owner = requireNovelProjectOwner(projectPath, projectId);
+      const config = readConfig();
+      const result = syncProjectToObsidian(config, owner.projectPath);
+      return send(res, 200, { projectPath: owner.projectPath, result });
+    }
     if (url.pathname === '/api/config' && req.method === 'GET') return send(res, 200, { config: publicConfig(readConfig()) });
     if (url.pathname === '/api/config' && req.method === 'POST') {
       const incoming = await readJson(req);
@@ -1089,6 +1134,32 @@ const server = http.createServer(async (req, res) => {
         ].filter(copy => copy?.metaPath).map(copy => [copy.metaPath, copy])).values()];
         revision.chapterSave = saved;
         pipelineStore.write(sourcePipeline);
+      }
+      try {
+        const obsidianResult = syncChapterToObsidian(readConfig(), {
+          title: chapter.title,
+          chapterNumber: chapter.chapterNumber,
+          genre: chapter.genre,
+          content: String(chapterBody.content || ''),
+          savedAt: chapter.savedAt,
+          projectPath: chapter.projectPath
+        });
+        if (obsidianResult.synced) chapter.obsidianSync = obsidianResult;
+      } catch (obsidianError) {
+        console.warn('[obsidian-sync] 章节同步到 vault 失败：', obsidianError?.message || obsidianError);
+      }
+      try {
+        if (chapter.score && typeof chapter.score === 'object') {
+          const scoreResult = syncScoreToObsidian(readConfig(), {
+            chapterNumber: chapter.chapterNumber,
+            total: chapter.score.total ?? chapter.score.score ?? chapter.score.overall ?? '',
+            content: '```json\n' + JSON.stringify(chapter.score, null, 2) + '\n```',
+            savedAt: chapter.savedAt
+          });
+          if (scoreResult.synced) chapter.obsidianScoreSync = scoreResult;
+        }
+      } catch (scoreError) {
+        console.warn('[obsidian-sync] 评分同步到 vault 失败：', scoreError?.message || scoreError);
       }
       return send(res, 200, { chapter });
     }
