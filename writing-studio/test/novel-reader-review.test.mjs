@@ -153,3 +153,85 @@ test('quality card shows reader state and escaped summary while legacy remains u
   render(id => id === 'scoreBox' ? box : null, escape, null);
   assert.match(box.innerHTML, /未记录/);
 });
+
+
+test('reader recovers canonical prose spans across CRLF and reflowed whitespace while still rejecting paraphrases', () => {
+  const crlfProse = [
+    '第一段铺陈值班室的灯光与桌面细节，交代人物处境。',
+    '',
+    '周叔把登记簿推到桌心，',
+    '又把刚才的话解释了一遍。',
+    '',
+    '第三段记录窗外的风声与站台铁门的晃动，气氛保持克制。',
+    '',
+    '第四段描写桌上茶杯凉透后的水雾与墙上老式挂钟的走动。',
+    '',
+    '第五段写林禾把手指从桌沿收回，静静看着登记簿边角。',
+    '',
+    '临走前，他再次叮嘱了一遍登记流程，',
+    '直到对方移开目光才停下来。'
+  ].join('\r\n');
+  const reflowedFinding = {
+    severity: 'minor',
+    category: 'style',
+    evidence: '临走前，他再次叮嘱了一遍登记流程，\n直到对方移开目光才停下来。',
+    relatedEvidence: ['周叔把登记簿推到桌心，又把刚才的话解释了一遍。'],
+    fix: '保留前文一次说明，删去结尾重复叮嘱。'
+  };
+  const parsed = quality.parseNovelReaderReview(readerOutput([reflowedFinding]), crlfProse);
+  assert.equal(parsed.valid, true, parsed.problems.join('；'));
+  assert.equal(parsed.issues[0].evidence, '临走前，他再次叮嘱了一遍登记流程，\r\n直到对方移开目光才停下来。');
+  assert.equal(parsed.issues[0].relatedEvidence[0], '周叔把登记簿推到桌心，\r\n又把刚才的话解释了一遍。');
+
+  // Primary evidence dropping an internal line break must still be rejected
+  const droppedNewline = quality.parseNovelReaderReview(readerOutput([{
+    ...reflowedFinding,
+    evidence: '临走前，他再次叮嘱了一遍登记流程，直到对方移开目光才停下来。'
+  }]), crlfProse);
+  assert.equal(droppedNewline.valid, false);
+
+  // Recovered canonical spans must work directly with buildNovelSceneRepairPlan
+  const plan = quality.buildNovelSceneRepairPlan({
+    revision: crlfProse,
+    unresolvedIssues: [{ ...parsed.issues[0], id: 'B001', status: 'unresolved', revisedEvidence: parsed.issues[0].evidence }]
+  });
+  assert.ok(plan && plan.scenes.length >= 1, 'canonicalized reader evidence should open scene repair windows');
+
+  // Paraphrase or changed punctuation must still be rejected
+  const paraphrased = quality.parseNovelReaderReview(readerOutput([{
+    ...reflowedFinding,
+    evidence: '临走前，他再次叮嘱了一遍登记流程；直到对方移开目光才停下来。'
+  }]), crlfProse);
+  assert.equal(paraphrased.valid, false);
+
+  // Whitespace-only duplicate between evidence and relatedEvidence must be rejected
+  const dupRelated = quality.parseNovelReaderReview(readerOutput([{
+    ...reflowedFinding,
+    relatedEvidence: ['临走前，他再次叮嘱了一遍登记流程，\n直到对方移开目光才停下来。']
+  }]), crlfProse);
+  assert.equal(dupRelated.valid, false);
+});
+
+test('reader prompt and parser give actionable category diagnostics for format correction', async () => {
+  const prompt = quality.buildNovelReaderReviewPrompt(prose);
+  assert.match(prompt, /重复描写、重复解释归入 style/);
+
+  const badCategory = quality.parseNovelReaderReview(readerOutput([{
+    ...defect,
+    category: 'repetition'
+  }]), prose);
+  assert.equal(badCategory.valid, false);
+  assert.ok(badCategory.problems.some(p => p.includes('repetition') && p.includes('style')), badCategory.problems.join('；'));
+
+  const seenPrompts = [];
+  const retried = await quality.reviewNovelAsReader(prose, async p => {
+    seenPrompts.push(p);
+    return seenPrompts.length === 1
+      ? readerOutput([{ ...defect, category: 'repetition' }])
+      : readerOutput([{ ...defect, category: 'style' }]);
+  });
+  assert.equal(retried.valid, true);
+  assert.equal(retried.attempts, 2);
+  assert.match(seenPrompts[1], /repetition/);
+  assert.match(seenPrompts[1], /归入 style/);
+});

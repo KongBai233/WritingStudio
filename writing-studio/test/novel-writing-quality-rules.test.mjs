@@ -206,3 +206,11 @@ test('the shipped adapters stay free of tool instructions after the rewrite', ()
     assert.ok(content.length >= 200, name);
   }
 });
+
+
+test('anti-AI adapters guard against summary explanation tone and forced pause metaphors', () => {
+  const humanizer = loadNovelApiSkillAdapters(['style-humanizer-fiction']).instructions;
+  const deslop = loadNovelApiSkillAdapters(['story-deslop']).instructions;
+  assert.match(humanizer, /权衡之下|解释腔/);
+  assert.match(deslop, /抒情\/哲理标签|仿佛.*才是/);
+});

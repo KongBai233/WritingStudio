@@ -74,23 +74,46 @@ function locateRevisionEvidence(revisionText = '', evidence = '') {
   if (prose.includes(quote)) return quote;
   if (!quote.includes('\n')) return '';
 
-  // Recover the exact source span when the model uses a different line ending.
+  // Recover the exact source span when the model uses a different line ending,
+  // while rejecting quotes that delete internal line breaks.
   const pattern = quote.split(/\r?\n/u)
     .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
     .join('\\r?\\n');
   return prose.match(new RegExp(pattern, 'u'))?.[0] || '';
 }
 
+function locateReflowedEvidence(prose = '', evidence = '') {
+  const source = String(prose || '');
+  const quote = typeof evidence === 'string' ? evidence.trim() : '';
+  if (!/[\p{L}\p{N}]/u.test(quote)) return '';
+  if (source.includes(quote)) return quote;
+
+  // Recover the exact source span when the model reflowed line breaks or
+  // spacing. Punctuation stays strict so paraphrases are rejected.
+  const compactQuote = quote.replace(/\s+/gu, '');
+  if (!compactQuote) return '';
+  let compactSource = '';
+  const indexMap = [];
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (!/\s/u.test(ch)) {
+      compactSource += ch;
+      indexMap.push(i);
+    }
+  }
+  const matchAt = compactSource.indexOf(compactQuote);
+  if (matchAt < 0) return '';
+  return source.slice(indexMap[matchAt], indexMap[matchAt + compactQuote.length - 1] + 1);
+}
+
 // A copied quotation still locates when the model reflowed line breaks or
 // spacing. Punctuation stays significant so a paraphrase is not accepted.
 function quoteLocatesInProse(prose = '', quote = '') {
-  const source = String(prose || '');
-  const text = typeof quote === 'string' ? quote.trim() : '';
-  if (!text) return false;
-  if (source.includes(text)) return true;
-  if (!/[\p{L}\p{N}]/u.test(text)) return false;
-  const collapse = value => value.replace(/\s+/gu, '');
-  return collapse(source).includes(collapse(text));
+  return Boolean(locateReflowedEvidence(prose, quote));
+}
+
+function collapseWhitespace(value = '') {
+  return cleanText(value).replace(/\s+/gu, '');
 }
 
 export function validateNovelRelatedEvidence(issue, prose) {
@@ -98,15 +121,21 @@ export function validateNovelRelatedEvidence(issue, prose) {
   if (!Array.isArray(issue.relatedEvidence) || issue.relatedEvidence.length > 3) {
     return ['relatedEvidence 必须是最多3条原文引文的数组'];
   }
-  const seen = new Set([cleanText(issue.evidence)]);
+  const seen = new Set([collapseWhitespace(issue.evidence)]);
   const problems = [];
   for (const quote of issue.relatedEvidence) {
-    if (typeof quote !== 'string' || !quote.trim() || quote.trim().length > 500
-      || !quoteLocatesInProse(prose, quote) || seen.has(quote.trim())) {
+    const trimmed = typeof quote === 'string' ? quote.trim() : '';
+    const key = collapseWhitespace(trimmed);
+    if (!trimmed || trimmed.length > 500 || !quoteLocatesInProse(prose, trimmed) || seen.has(key)) {
       problems.push('relatedEvidence 必须是正文中可定位的不同引文，每条1—500字符；用上下文区分重复措辞。引文必须逐字复制正文原句，不能写修复建议里的示例改写，不能改写或拼接，不能与 evidence 重复。');
-    } else seen.add(quote.trim());
+    } else seen.add(key);
   }
   return problems;
+}
+
+function canonicalizeRelatedEvidence(relatedEvidence, prose) {
+  if (!Array.isArray(relatedEvidence)) return undefined;
+  return relatedEvidence.map(quote => locateReflowedEvidence(prose, quote) || cleanText(quote));
 }
 
 function invalidVerification(problems, attempts = 1, errorCode = 'verification_invalid', issueLedger = []) {
@@ -203,7 +232,8 @@ export function parseNovelRevisionVerification(output = '', options = {}) {
     problems.push(...validateNovelRelatedEvidence({ ...candidate, evidence }, options.revisionText));
     if (problems.length) continue;
     verifierIndex += 1;
-    issues.push(normalizedIssue({ ...candidate, evidence }, `V${String(verifierIndex).padStart(3, '0')}`));
+    const relatedEvidence = canonicalizeRelatedEvidence(candidate.relatedEvidence, options.revisionText);
+    issues.push(normalizedIssue({ ...candidate, evidence, ...(relatedEvidence ? { relatedEvidence } : {}) }, `V${String(verifierIndex).padStart(3, '0')}`));
   }
   if (problems.length) return invalidVerification(problems, attempts, 'verification_invalid', ledger);
 
@@ -332,6 +362,7 @@ export function buildNovelReaderReviewPrompt(prose = '') {
 允许短对白、有意留白和未揭晓的悬念；不要因缺少前文章纲就判定世界设定矛盾，不要为追求长句拖长自然语言。不改写正文，不打综合分。
 只报告有实际阅读影响的问题，最多12条；major表示明显妨碍理解或连续阅读，minor表示局部可改善。每条必须逐字引用下方正文中的证据，给出最小修法，不得编造引文。
 需要前后对照的问题，用 evidence 引用主要问题位置，relatedEvidence 引用另一处相关原文；每条关联引文1—500字符，最多3条，必须与 evidence 和其他引文不同，用邻近上下文区分重复措辞。单点问题用空数组。说明哪一处应保留、哪一处应删改及原因，不把近义词替换当作去重。
+category 必须从契约中选一个原样填写：重复描写、重复解释归入 style；重复动作若破坏前后状态一致性，归入 causality 或 pacing；AI 套话、解释腔或生硬比喻归入 anti_ai。
 只输出一个JSON对象：{"summary":"读后感与主要阅读阻力；无问题时明确说明","issues":[{"severity":"major|minor","category":"character|pacing|pov|style|anti_ai|causality|rhythm|retention","evidence":"正文原句","relatedEvidence":[],"fix":"具体最小修法"}]}。
 
 # 唯一阅读材料
@@ -346,14 +377,41 @@ export function parseNovelReaderReview(output, prose) {
     || !Array.isArray(parsed.issues) || parsed.issues.length > 12) {
     return { valid: false, problems: ['盲读必须返回非空summary和最多12条issues'], issues: [] };
   }
-  for (const issue of parsed.issues) {
-    if (!issue || !ISSUE_SEVERITIES.has(issue.severity) || !categories.has(issue.category)
-      || typeof issue.fix !== 'string' || !issue.fix.trim()
-      || typeof issue.evidence !== 'string' || !issue.evidence.trim()
-      || !String(prose).includes(issue.evidence.trim())) problems.push('盲读问题分类、修法或正文引文无效');
-    problems.push(...validateNovelRelatedEvidence(issue, prose));
+  const normalizedIssues = [];
+  for (const [index, issue] of parsed.issues.entries()) {
+    if (!issue || typeof issue !== 'object' || Array.isArray(issue)) {
+      problems.push(`issues[${index}] 必须是对象`);
+      continue;
+    }
+    if (!ISSUE_SEVERITIES.has(issue.severity)) {
+      problems.push(`issues[${index}].severity 无效，必须为 major 或 minor`);
+    }
+    if (!categories.has(issue.category)) {
+      problems.push(`issues[${index}].category "${cleanText(issue.category) || '(empty)'}" 无效，必须从 character|pacing|pov|style|anti_ai|causality|rhythm|retention 中选择；重复描写/解释归入 style，重复动作破坏状态归入 causality 或 pacing`);
+    }
+    if (typeof issue.fix !== 'string' || !issue.fix.trim()) {
+      problems.push(`issues[${index}].fix 必须是非空字符串`);
+    }
+    const locatedEvidence = typeof issue.evidence === 'string'
+      ? locateRevisionEvidence(prose, issue.evidence) : '';
+    if (typeof issue.evidence !== 'string' || !issue.evidence.trim()) {
+      problems.push(`issues[${index}].evidence 必须是非空字符串`);
+    } else if (!locatedEvidence) {
+      problems.push(`issues[${index}].evidence 必须逐字引用正文中的连续原文，不能改写或拼接`);
+    }
+    const relatedProblems = validateNovelRelatedEvidence({ ...issue, evidence: locatedEvidence || issue.evidence }, prose);
+    problems.push(...relatedProblems);
+    if (!problems.length) {
+      const relatedEvidence = canonicalizeRelatedEvidence(issue.relatedEvidence, prose);
+      normalizedIssues.push({
+        ...issue,
+        evidence: locatedEvidence,
+        ...(relatedEvidence ? { relatedEvidence } : {}),
+        fix: issue.fix.trim()
+      });
+    }
   }
-  return { valid: !problems.length, problems, summary: parsed.summary.trim(), issues: problems.length ? [] : parsed.issues };
+  return { valid: !problems.length, problems, summary: parsed.summary.trim(), issues: problems.length ? [] : normalizedIssues };
 }
 
 export async function reviewNovelAsReader(prose, modelCall) {
