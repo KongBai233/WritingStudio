@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/visual-polish.css" />
   <link rel="stylesheet" href="/graph-polish.css" />
   <link rel="stylesheet" href="/project-polish.css?v=project-memory-clear-1" />
-  <link rel="stylesheet" href="/serial-polish.css?v=novel-structure-gate-1-novel-engine-router-3" />
+  <link rel="stylesheet" href="/serial-polish.css?v=novel-structure-gate-1-novel-engine-router-3-obsidian-sync-1" />
   <link rel="stylesheet" href="/workbench-final.css?v=responsive-workbench-7" />
   <link rel="stylesheet" href="/particle-background.css?v=1" />
 </head>
@@ -166,6 +166,37 @@
           </div>
         </details>
       </div>
+      <details id="obsidianSettingsCard" class="obsidianSettingsCard holoShell">
+        <summary class="obsidianSettingsSummary">
+          <span>
+            <b>Obsidian Vault 自动同步</b>
+            <small>自动按项目隔离写入 WritingStudio/&lt;项目名&gt;/{正文,沉淀,设定,评审}</small>
+          </span>
+          <span class="obsidianSettingsSummaryMeta">
+            <span id="obsidianSettingsBadge" class="obsidianSettingsBadge">未检测</span>
+            <em>展开配置</em>
+          </span>
+        </summary>
+        <div class="obsidianSettingsBody">
+          <label class="actionToggle obsidianToggle">
+            <input id="obsidianSyncEnabled" type="checkbox" checked />
+            <span>启用 Obsidian 自动同步（保存章节、评分和阶段沉淀时自动写入 Vault）</span>
+          </label>
+          <label>Obsidian Vault 路径
+            <span class="pathInputRow">
+              <input id="obsidianVault" placeholder="例如：C:\Users\Administrator\Documents\MyVault（留空则回退环境变量 WRITING_STUDIO_OBSIDIAN_VAULT）" />
+              <button id="pickObsidianVault" type="button" class="ghost pathPicker">选文件夹</button>
+            </span>
+          </label>
+          <p class="obsidianSettingsHint">带项目上下文时自动写入 <code>&lt;Vault&gt;/WritingStudio/&lt;项目名&gt;/{正文,沉淀,设定,评审}</code>，不同小说互不覆盖。</p>
+          <div class="obsidianSettingsActions">
+            <button id="saveObsidianConfig" type="button" class="primary">保存同步配置</button>
+            <button id="checkObsidianStatus" type="button" class="ghost">检测 Vault</button>
+            <button id="ensureObsidianVault" type="button" class="ghost">初始化 Vault</button>
+            <span id="obsidianConfigStatus" class="statusText"></span>
+          </div>
+        </div>
+      </details>
     </section>
 
     <dialog id="modelProfileDeleteDialog" class="confirmDialog" aria-labelledby="modelProfileDeleteTitle" aria-describedby="modelProfileDeleteMessage">
@@ -676,10 +707,12 @@
               </div>
               <div id="chapterSaveStatus" class="statusText">等待章节输出</div>
               <div id="obsidianSyncBadge" class="obsidianSyncBadge" hidden></div>
-              <details id="obsidianHistoryPanel" style="margin-top:6px;">
-                <summary style="cursor:pointer;font-size:13px;">同步历史</summary>
-                <ol id="obsidianHistoryList" style="list-style:none;margin:6px 0 0;padding:0;max-height:180px;overflow:auto;"></ol>
-                <button id="clearObsidianHistory" type="button" class="ghost" style="margin-top:6px;font-size:12px;">清空历史</button>
+              <details id="obsidianHistoryPanel" class="obsidianHistoryPanel">
+                <summary class="obsidianHistorySummary">同步历史</summary>
+                <ol id="obsidianHistoryList" class="obsidianHistoryList"></ol>
+                <div class="obsidianHistoryActions">
+                  <button id="clearObsidianHistory" type="button" class="ghost small">清空历史</button>
+                </div>
               </details>
             </details>
             <details class="serialModeDisclosure">
@@ -832,7 +865,7 @@
     </div>
   </main>
 
-  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3"></script>
+  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3-obsidian-sync-1"></script>
     <!-- app.js cache token includes pipeline-jobs-1 via query below -->
     <!-- cache-bust: pipeline-jobs-1 -->
 <script type="module" src="/particle-background.mjs?v=1"></script>

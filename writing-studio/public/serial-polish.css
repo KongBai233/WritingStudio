@@ -1557,3 +1557,48 @@ body[data-workspace="serial"] #chapterSaveStatus{
 .novelStructureGateActions{display:flex;flex:0 0 auto;gap:8px}.novelStructureGateActions button{min-height:38px;white-space:nowrap;text-transform:none;letter-spacing:0}
 .novelStructureGate[data-status="missing"]{border-color:rgba(255,207,102,.28);background:rgba(255,207,102,.055)}.novelStructureGate[data-status="awaiting-confirmation"],.novelStructureGate[data-status="ready"]{border-color:rgba(64,255,178,.3);background:rgba(64,255,178,.055)}
 @media (max-width:720px){.novelStructureGate{align-items:stretch;flex-direction:column}.novelStructureGateActions,.novelStructureGateActions button{width:100%}}
+
+
+/* Obsidian Vault Settings & Serial Sync Status/History (dark-glass theme) */
+.obsidianSettingsCard{margin-top:16px;padding:0;overflow:hidden}
+.obsidianSettingsSummary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 18px;cursor:pointer;list-style:none;border-radius:18px;background:linear-gradient(135deg,rgba(64,255,178,.06),rgba(0,245,255,.035))}
+.obsidianSettingsSummary::-webkit-details-marker{display:none}
+.obsidianSettingsSummary>span:first-child{display:grid;gap:4px;min-width:0}
+.obsidianSettingsSummary b{color:#efffff;font-size:15px;line-height:1.25}
+.obsidianSettingsSummary small{color:#9fb7ca;font-size:12px;line-height:1.45}
+.obsidianSettingsSummaryMeta{display:inline-flex;align-items:center;gap:10px;flex:0 0 auto}
+.obsidianSettingsSummary em{border:1px solid rgba(0,245,255,.22);border-radius:999px;padding:6px 10px;color:#bafcff;background:rgba(0,245,255,.06);font-style:normal;font-family:var(--mono);font-size:11px;white-space:nowrap}
+.obsidianSettingsCard[open] .obsidianSettingsSummary{border-bottom:1px solid rgba(155,233,255,.1);border-radius:18px 18px 0 0}
+.obsidianSettingsCard[open] .obsidianSettingsSummary em{color:#d8fff0;border-color:rgba(64,255,178,.34);background:rgba(64,255,178,.1)}
+.obsidianSettingsCard[open] .obsidianSettingsSummary em::before{content:"已"}
+.obsidianSettingsBadge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;border:1px solid rgba(155,233,255,.18);background:rgba(255,255,255,.04);color:#b7d4e6;font-size:11px;font-family:var(--mono);white-space:nowrap}
+.obsidianSettingsBadge.is-ok{border-color:rgba(64,255,178,.36);background:rgba(64,255,178,.12);color:#9effd4}
+.obsidianSettingsBadge.is-warn{border-color:rgba(255,207,102,.38);background:rgba(255,207,102,.12);color:#ffe29a}
+.obsidianSettingsBadge.is-error{border-color:rgba(255,121,121,.42);background:rgba(255,121,121,.12);color:#ffb3b3}
+.obsidianSettingsBody{display:grid;gap:14px;padding:16px 18px 18px}
+.obsidianToggle{justify-self:start;max-width:100%}
+.obsidianSettingsHint{margin:0;color:#93b1c4;font-size:12px;line-height:1.55}
+.obsidianSettingsHint code{padding:1px 6px;border-radius:6px;background:rgba(0,245,255,.08);color:#c4f6ff;font-family:var(--mono);font-size:11px}
+.obsidianSettingsActions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding-top:4px}
+.obsidianSettingsActions .statusText{margin-left:4px;font-size:12px}
+
+.obsidianSyncBadge{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 10px;border-radius:999px;font-size:12px;line-height:1.35;border:1px solid rgba(64,255,178,.34);background:rgba(64,255,178,.1);color:#a8ffd8}
+.obsidianSyncBadge.is-warn{border-color:rgba(255,207,102,.38);background:rgba(255,207,102,.12);color:#ffe29a}
+.obsidianSyncBadge.is-error{border-color:rgba(255,121,121,.44);background:rgba(255,121,121,.12);color:#ffb3b3}
+.obsidianHistoryPanel{margin-top:8px;border:1px solid rgba(155,233,255,.14);border-radius:12px;padding:8px 12px;background:rgba(1,10,23,.38)}
+.obsidianHistorySummary{cursor:pointer;font-size:12px;font-weight:600;color:#bfe6fa;list-style:none;display:flex;align-items:center;justify-content:space-between}
+.obsidianHistorySummary::-webkit-details-marker{display:none}
+.obsidianHistorySummary::after{content:"展开";font-size:11px;color:#84a8be;font-weight:400}
+.obsidianHistoryPanel[open] .obsidianHistorySummary::after{content:"收起"}
+.obsidianHistoryList{list-style:none;margin:8px 0 0;padding:0;max-height:180px;overflow:auto;display:grid;gap:4px}
+.obsidianHistoryItem{display:flex;gap:8px;align-items:baseline;padding:4px 0;font-size:12px;line-height:1.45;border-bottom:1px dashed rgba(155,233,255,.14);color:#d7eefb}
+.obsidianHistoryItem:last-child{border-bottom:0}
+.obsidianHistoryTime{color:#84a5ba;white-space:nowrap;font-family:var(--mono);font-size:11px}
+.obsidianHistoryDot{font-size:10px;flex:0 0 auto}
+.obsidianHistoryDot.is-ok{color:#40ffb2}
+.obsidianHistoryDot.is-warn{color:#ffcf66}
+.obsidianHistoryDot.is-error{color:#ff7979}
+.obsidianHistoryText{min-width:0;overflow-wrap:anywhere}
+.obsidianHistoryEmpty{color:#86a4b8;font-size:12px;padding:4px 0}
+.obsidianHistoryActions{display:flex;justify-content:flex-end;margin-top:8px}
+@media (max-width:720px){.obsidianSettingsSummary{flex-direction:column;align-items:flex-start}.obsidianSettingsSummaryMeta{width:100%;justify-content:space-between}.obsidianSettingsActions{display:grid;grid-template-columns:1fr}.obsidianSettingsActions button{width:100%}}

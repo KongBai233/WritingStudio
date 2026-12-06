@@ -40,7 +40,7 @@ import {
 import { runAutomaticNovelPipeline } from './novel-pipeline-runner.mjs';
 import { createNovelPipelineJobController, startAutomaticNovelPipelineJob } from './novel-pipeline-jobs.mjs';
 import { unassessedNovelPublicationAssessment } from './novel-quality-verification.mjs';
-import { obsidianStatus, ensureObsidianVault, syncChapterToObsidian, syncMemoryToObsidian, syncSettingToObsidian, syncScoreToObsidian, syncProjectToObsidian } from './obsidian-sync.mjs';
+import { ALLOWED_OBSIDIAN_SYNC_KINDS, assertValidVaultPath, normalizeObsidianConfigFields, obsidianStatus, ensureObsidianVault, syncChapterToObsidian, syncMemoryToObsidian, syncSettingToObsidian, syncScoreToObsidian, syncProjectToObsidian } from './obsidian-sync.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
@@ -100,7 +100,9 @@ const NOVEL_PIPELINE_MODEL_TIMEOUT_MS = 600_000;
 const NOVEL_PIPELINE_MODEL_MAX_TOKENS = 16_000;
 
 function normalizeStudioConfig(config) {
-  return normalizeNovelWorkflowPreferencesConfig(normalizeModelProfilesConfig(config));
+  return normalizeObsidianConfigFields(
+    normalizeNovelWorkflowPreferencesConfig(normalizeModelProfilesConfig(config))
+  );
 }
 function readConfig() {
   try { return normalizeStudioConfig(JSON.parse(fs.readFileSync(configPath, 'utf8'))); }
@@ -120,7 +122,7 @@ function maskProfile(profile) {
   return { ...profile, apiKey: profile.apiKey ? '********' : '' };
 }
 function publicConfig(config) {
-  const normalized = normalizeModelProfilesConfig(config);
+  const normalized = normalizeStudioConfig(config);
   return {
     ...normalized,
     apiKey: normalized.apiKey ? '********' : '',
@@ -328,6 +330,7 @@ async function executePersistedNovelPipelineStage(initialPipeline, retry = false
         const memoryText = fs.readFileSync(result.settlement.filePath, 'utf8');
         syncMemoryToObsidian(readConfig(), {
           chapterNumber: String(pipeline.chapterNumber || pipeline.inputSnapshot?.chapterNumber || '').trim(),
+          projectPath: pipeline.projectPath || pipeline.inputSnapshot?.projectPath || '',
           content: memoryText,
           savedAt: new Date().toISOString()
         });
@@ -862,18 +865,46 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/obsidian/status' && req.method === 'GET') {
       return send(res, 200, { obsidian: obsidianStatus(readConfig()) });
     }
+    if (url.pathname === '/api/obsidian/status' && req.method === 'POST') {
+      const body = await readJson(req);
+      const current = readConfig();
+      const probeConfig = {
+        ...current,
+        ...(body.vault !== undefined || body.obsidianVault !== undefined
+          ? { obsidianVault: String(body.vault ?? body.obsidianVault ?? '').trim() }
+          : {}),
+        ...(body.obsidianSyncEnabled !== undefined
+          ? { obsidianSyncEnabled: body.obsidianSyncEnabled !== false }
+          : {})
+      };
+      return send(res, 200, { obsidian: obsidianStatus(probeConfig) });
+    }
     if (url.pathname === '/api/obsidian/ensure' && req.method === 'POST') {
       const body = await readJson(req);
-      const status = obsidianStatus(readConfig());
-      const targetVault = String(body.vault || status.vault || '').trim();
-      if (!targetVault) return send(res, 400, { error: '未配置 obsidianVault 路径' });
-      ensureObsidianVault(targetVault);
-      return send(res, 200, { obsidian: obsidianStatus(readConfig()), ensured: targetVault });
+      const current = readConfig();
+      const status = obsidianStatus(current);
+      const rawTarget = String(body.vault ?? body.obsidianVault ?? status.vault ?? '').trim();
+      const ensured = ensureObsidianVault(rawTarget);
+      let nextConfig = { ...current, obsidianVault: ensured };
+      if (body.saveToConfig === true) {
+        nextConfig = writeConfig({
+          obsidianVault: ensured,
+          ...(body.obsidianSyncEnabled !== undefined ? { obsidianSyncEnabled: body.obsidianSyncEnabled !== false } : {})
+        });
+      }
+      return send(res, 200, {
+        obsidian: obsidianStatus(nextConfig),
+        ensured,
+        ...(body.saveToConfig === true ? { config: publicConfig(nextConfig) } : {})
+      });
     }
     if (url.pathname === '/api/obsidian/sync' && req.method === 'POST') {
       const body = await readJson(req);
       const config = readConfig();
       const kind = String(body.kind || 'chapter').trim();
+      if (!ALLOWED_OBSIDIAN_SYNC_KINDS.includes(kind)) {
+        return send(res, 400, { error: `不支持的同步类型：${kind}（仅允许 ${ALLOWED_OBSIDIAN_SYNC_KINDS.join(' / ')}）` });
+      }
       let result;
       if (kind === 'memory') result = syncMemoryToObsidian(config, body);
       else if (kind === 'setting') result = syncSettingToObsidian(config, body);
@@ -905,9 +936,19 @@ const server = http.createServer(async (req, res) => {
         nextConfig = removeModelProfile(current, incoming.profileId || '');
       } else if (incoming.action === 'reorderProfile') {
         nextConfig = reorderModelProfiles(current, incoming.profileId || '', incoming.direction || 'up');
+      } else if (incoming.action === 'updateObsidian') {
+        const rawVault = String(incoming.obsidianVault ?? '').trim();
+        const obsidianVault = rawVault ? assertValidVaultPath(rawVault) : '';
+        const obsidianSyncEnabled = incoming.obsidianSyncEnabled !== false;
+        const saved = writeConfig({ obsidianVault, obsidianSyncEnabled });
+        return send(res, 200, { config: publicConfig(saved), obsidian: obsidianStatus(saved) });
       } else {
         const next = { ...incoming };
         if (!next.apiKey || String(next.apiKey).includes('*')) delete next.apiKey;
+        if (next.obsidianVault !== undefined) {
+          const rawVault = String(next.obsidianVault || '').trim();
+          next.obsidianVault = rawVault ? assertValidVaultPath(rawVault) : '';
+        }
         nextConfig = writeConfig(next);
         return send(res, 200, { config: publicConfig(nextConfig) });
       }
@@ -1152,6 +1193,7 @@ const server = http.createServer(async (req, res) => {
         if (chapter.score && typeof chapter.score === 'object') {
           const scoreResult = syncScoreToObsidian(readConfig(), {
             chapterNumber: chapter.chapterNumber,
+            projectPath: chapter.projectPath,
             total: chapter.score.total ?? chapter.score.score ?? chapter.score.overall ?? '',
             content: '```json\n' + JSON.stringify(chapter.score, null, 2) + '\n```',
             savedAt: chapter.savedAt
