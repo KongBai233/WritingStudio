@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { assertSafeContainedPath } from './lib.mjs';
+import { assertSafeContainedPath } from './project-ownership.mjs';
 
 const SYNC_SUBDIR = 'WritingStudio';
 export const ALLOWED_OBSIDIAN_SYNC_KINDS = Object.freeze(['chapter', 'memory', 'setting', 'score']);
