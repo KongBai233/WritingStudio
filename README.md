@@ -6,6 +6,7 @@
 
 *七阶段受控流水线 · 证据绑定双审闭环 · 状态账本与跨章记忆 · Obsidian 项目隔离同步*
 
+![Release](https://img.shields.io/badge/Release-v1.0.1-ff7675?style=flat-square&logo=github&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-%3E%3D23-339933?style=flat-square&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/Runtime_Deps-Zero-00b894?style=flat-square)
 ![Tests](https://img.shields.io/badge/Node_Tests-834_Cases-0984e3?style=flat-square)
@@ -101,7 +102,12 @@ flowchart LR
 
 ## 快速开始
 
-### 环境要求
+### 方式一：Windows 独立可执行文件（推荐，免安装 Node.js）
+前往 [GitHub Releases](https://github.com/KongBai233/WritingStudio/releases/tag/v1.0.1) 下载 `HermesWritingStudio-v1.0.1-win-x64.exe`，双击即可自动启动本地服务并打开浏览器（支持 `--port <端口>`、`--no-browser`、`--version` 参数；也可通过 `npm run build:exe` 自行构建）。
+
+### 方式二：从源码运行
+
+#### 环境要求
 - **Node.js**：`>= 23.0.0`（主服务零运行时 npm 依赖，无需 `npm install`）
 - **Python**（可选，用于 `webnovel-writer` 桥接与 Python 测试）：`>= 3.10`，Windows 首次使用前执行 `./setup-python.ps1` 安装锁定依赖。
 

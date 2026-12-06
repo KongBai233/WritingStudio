@@ -1,12 +1,13 @@
 {
   "name": "hermes-writing-studio",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "type": "module",
   "description": "Local Web UI for article and novel creation powered by Hermes skills and LLM APIs.",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "node --test",
-    "benchmark:novel": "node scripts/novel-writing-benchmark.mjs"
+    "benchmark:novel": "node scripts/novel-writing-benchmark.mjs",
+    "build:exe": "node scripts/build-windows-exe.mjs"
   },
   "engines": {
     "node": ">=23.0.0"
