@@ -7,6 +7,7 @@
 *七阶段受控流水线 · 证据绑定双审闭环 · 状态账本与跨章记忆 · Obsidian 项目隔离同步*
 
 ![Release](https://img.shields.io/badge/Release-v1.0.1-ff7675?style=flat-square&logo=github&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 ![Node.js](https://img.shields.io/badge/Node.js-%3E%3D23-339933?style=flat-square&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/Runtime_Deps-Zero-00b894?style=flat-square)
 ![Tests](https://img.shields.io/badge/Node_Tests-834_Cases-0984e3?style=flat-square)
@@ -201,3 +202,11 @@ node scripts/novel-sequential-check.mjs --dry-run
 | [连续章节验证](docs/novel-sequential-check.md) | 隔离三章实跑诊断流程、预算限制与断点恢复 |
 | [小说接口与流式传输](docs/novel-api-transport.md) | SSE 完整性校验、连接测试、超时行为与 524 诊断 |
 | [人工盲读验收标准](docs/novel-human-acceptance.md) | 五维评分表、五项必查硬项与跨章专项核对规范 |
+
+---
+
+## 开源协议
+
+本项目主体代码基于 **[MIT License](LICENSE)** 开源，欢迎自由使用、修改与分发。
+
+> 注：内嵌的第三方插件子目录 `webnovel-writer/` 保留其原项目的 [GPL-3.0 协议](webnovel-writer/LICENSE)。
