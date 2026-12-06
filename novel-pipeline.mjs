@@ -1583,6 +1583,31 @@ export function validateNovelPipelineChapterSaveRoot(pipeline = {}, options = {}
   });
 }
 
+export const DEFAULT_NOVEL_STAGE_MAX_ATTEMPTS = 2;
+export const MIN_NOVEL_STAGE_MAX_ATTEMPTS = 1;
+export const MAX_NOVEL_STAGE_MAX_ATTEMPTS = 5;
+
+export function normalizeNovelStageMaxAttempts(value) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) return DEFAULT_NOVEL_STAGE_MAX_ATTEMPTS;
+  return Math.max(MIN_NOVEL_STAGE_MAX_ATTEMPTS, Math.min(MAX_NOVEL_STAGE_MAX_ATTEMPTS, parsed));
+}
+
+export function effectiveNovelPipelineStageMaxAttempts(pipeline = {}) {
+  return normalizeNovelStageMaxAttempts(pipeline?.stageMaxAttempts ?? DEFAULT_NOVEL_STAGE_MAX_ATTEMPTS);
+}
+
+export function updateNovelPipelineStageMaxAttempts(pipeline = {}, maxAttempts = DEFAULT_NOVEL_STAGE_MAX_ATTEMPTS) {
+  if (['running', 'completed'].includes(pipeline.status)) throw new Error('执行中或已完成的流水线不能修改自动重试次数');
+  const projectPath = String(pipeline.projectPath || pipeline.inputSnapshot?.projectPath || '').trim();
+  if (projectPath) assertCurrentPipelineProjectIdentity(pipeline, projectPath);
+  const next = clone(pipeline);
+  // Stage retry count is an operational override; creative inputs and provenance stay intact.
+  next.stageMaxAttempts = normalizeNovelStageMaxAttempts(maxAttempts);
+  next.updatedAt = nowIso();
+  return next;
+}
+
 export function effectiveNovelPipelineRhythmProfile(pipeline = {}) {
   return normalizeNovelRhythmProfile(pipeline?.rhythmProfile || pipeline?.inputSnapshot?.rhythmProfile);
 }
@@ -1752,6 +1777,7 @@ export function createNovelPipeline(input = {}, options = {}) {
     targetLength: inputSnapshot.targetLength,
     status: 'pending',
     executionMode: pipelineExecutionMode(input.executionMode),
+    stageMaxAttempts: normalizeNovelStageMaxAttempts(input.stageMaxAttempts),
     stopRequested: false,
     blocked: false,
     blockingIssues: [],

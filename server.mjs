@@ -35,6 +35,7 @@ import {
   startNovelPipelineStage,
   updateNovelPipelineChapterSaveRoot,
   updateNovelPipelineRhythmProfile,
+  updateNovelPipelineStageMaxAttempts,
   validateNovelPipelineChapterSaveRoot,
   updateNovelPipelineSerialBatch
 } from './novel-pipeline.mjs';
@@ -848,6 +849,21 @@ const server = http.createServer(async (req, res) => {
         return sendPipelineOutcome(res, await executeExclusivePersistedNovelPipelineStage(pipeline));
       }
       if (req.method === 'POST' && pipelineAction === 'auto-run') {
+        const body = await readJson(req);
+        const hasAttemptsOverride = Object.hasOwn(body, 'stageMaxAttempts') && String(body.stageMaxAttempts ?? '').trim() !== '';
+        const hasRhythmOverride = Object.hasOwn(body, 'rhythmProfile') && String(body.rhythmProfile || '').trim();
+        if (hasAttemptsOverride || hasRhythmOverride) {
+          if (pipelineJobs.isRunning(pipeline.id)) return send(res, 409, { error: '当前流水线仍在执行，请稍后重试', code: 'NOVEL_PIPELINE_BUSY' });
+          pipeline = pipelineStore.read(pipelineId);
+          if (!novelPipelineMatchesProjectPath(pipeline, owner.projectPath, owner.projectId)) return send(res, 404, { error: '小说流水线不属于当前项目' });
+          if (hasRhythmOverride) {
+            pipeline = updateNovelPipelineRhythmProfile(pipeline, body.rhythmProfile);
+          }
+          if (hasAttemptsOverride) {
+            pipeline = updateNovelPipelineStageMaxAttempts(pipeline, body.stageMaxAttempts);
+          }
+          pipelineStore.write(pipeline);
+        }
         return sendPipelineOutcome(res, startExclusiveAutomaticNovelPipeline(pipeline), { accepted: true });
       }
       if (req.method === 'POST' && pipelineAction === 'stop') {
@@ -884,7 +900,8 @@ const server = http.createServer(async (req, res) => {
         const body = await readJson(req);
         const hasSaveRootOverride = Object.hasOwn(body, 'chapterSaveRoot');
         const hasRhythmOverride = Object.hasOwn(body, 'rhythmProfile') && String(body.rhythmProfile || '').trim();
-        if (hasSaveRootOverride || hasRhythmOverride) {
+        const hasAttemptsOverride = Object.hasOwn(body, 'stageMaxAttempts') && String(body.stageMaxAttempts ?? '').trim() !== '';
+        if (hasSaveRootOverride || hasRhythmOverride || hasAttemptsOverride) {
           if (pipelineJobs.isRunning(pipeline.id)) return send(res, 409, { error: '当前流水线仍在执行，请稍后重试', code: 'NOVEL_PIPELINE_BUSY' });
           pipeline = pipelineStore.read(pipelineId);
           if (!novelPipelineMatchesProjectPath(pipeline, owner.projectPath, owner.projectId)) return send(res, 404, { error: '小说流水线不属于当前项目' });
@@ -893,6 +910,9 @@ const server = http.createServer(async (req, res) => {
           }
           if (hasRhythmOverride) {
             pipeline = updateNovelPipelineRhythmProfile(pipeline, body.rhythmProfile);
+          }
+          if (hasAttemptsOverride) {
+            pipeline = updateNovelPipelineStageMaxAttempts(pipeline, body.stageMaxAttempts);
           }
           pipelineStore.write(pipeline);
         }

@@ -1940,6 +1940,7 @@ function realNovelPipelinePayload() {
     chapterNumber: $('chapterNumber')?.value || '1',
     targetLength: $('chapterLength')?.value || $('targetLength')?.value || '8000',
     rhythmProfile: $('rhythmProfile')?.value || 'connected',
+    stageMaxAttempts: Number.parseInt($('stageMaxAttempts')?.value || '2', 10) || 2,
     chapterGoal: $('chapterGoal')?.value || '',
     audience: $('audience')?.value || '',
     tone: $('tone')?.value || '',
@@ -2234,11 +2235,18 @@ function renderRealNovelPipeline() {
     : `流水线 ${pipeline.id} · 第 ${pipeline.chapterNumber} 章`;
   artifact.textContent = artifactState?.output || artifactState?.error || '当前阶段尚未生成产物。';
   if (realNovelPipelineBusy || pipeline.status === 'running') {
+    const activeStageKey = pipeline.currentStage || pipeline.nextStage;
+    const activeStageState = activeStageKey ? pipeline.stages?.[activeStageKey] : null;
+    const attempts = Number(activeStageState?.attempts || 0);
+    const maxAttempts = Number(pipeline.stageMaxAttempts || 2);
+    const attemptHint = attempts > 1 ? `（第 ${attempts}/${Math.max(attempts, maxAttempts)} 次尝试）` : '';
     action.textContent = '自动技能链执行中';
-    status.textContent = `正在执行${stageLabels[pipeline.currentStage || pipeline.nextStage] || '当前'}阶段，请勿重复提交。`;
+    status.textContent = `正在执行${stageLabels[activeStageKey] || '当前'}阶段${attemptHint}，请勿重复提交。`;
   } else if (pipeline.status === 'failed') {
+    const failedStageKey = pipeline.currentStage || pipeline.nextStage;
+    const failedError = String(pipeline.stages?.[failedStageKey]?.error || '').trim();
     action.textContent = '重试失败阶段';
-    status.textContent = `${stageLabels[pipeline.currentStage || pipeline.nextStage] || '当前'}阶段失败，可从本阶段重试，已完成产物不会重做。`;
+    status.textContent = `${stageLabels[failedStageKey] || '当前'}阶段失败${failedError ? `：${failedError}` : ''}。可从本阶段重试，已完成产物不会重做。`;
   } else if (pipeline.status === 'blocked') {
     const rhythmNeedsWork = publicationAssessment?.reasonCodes?.includes('rhythm_fragmentation');
     action.textContent = rhythmNeedsWork ? '重试节奏返修' : '检查冲突并重试';
@@ -2280,7 +2288,16 @@ async function createRealNovelPipeline() {
     renderRealNovelPipeline();
     scheduleRealNovelPipelineRefresh();
     try {
-      const data = await requestRealNovelPipeline(`/api/novel-pipelines/${encodeURIComponent(currentNovelPipeline.id)}/auto-run`, { method: 'POST' });
+      const autoRunRhythmProfile = $('rhythmProfile')?.value || '';
+      const autoRunStageMaxAttempts = $('stageMaxAttempts')?.value || '';
+      const autoRunBody = {
+        ...(autoRunRhythmProfile ? { rhythmProfile: autoRunRhythmProfile } : {}),
+        ...(autoRunStageMaxAttempts ? { stageMaxAttempts: Number.parseInt(autoRunStageMaxAttempts, 10) } : {})
+      };
+      const data = await requestRealNovelPipeline(`/api/novel-pipelines/${encodeURIComponent(currentNovelPipeline.id)}/auto-run`, {
+        method: 'POST',
+        ...(Object.keys(autoRunBody).length ? { body: JSON.stringify(autoRunBody) } : {})
+      });
       accepted = Boolean(data.accepted || data.running);
       if (accepted) {
         setStatus('自动技能链已在服务端启动，可关闭页面后稍后回来查看进度', 'ok');
@@ -2308,11 +2325,13 @@ async function createRealNovelPipeline() {
     scheduleRealNovelPipelineRefresh();
     try {
       const retryRhythmProfile = $('rhythmProfile')?.value || '';
+      const retryStageMaxAttempts = $('stageMaxAttempts')?.value || '';
       const data = await requestRealNovelPipeline(`/api/novel-pipelines/${encodeURIComponent(currentNovelPipeline.id)}/retry`, {
         method: 'POST',
         body: JSON.stringify({
           chapterSaveRoot: $('chapterSaveRoot')?.value || '',
-          ...(retryRhythmProfile ? { rhythmProfile: retryRhythmProfile } : {})
+          ...(retryRhythmProfile ? { rhythmProfile: retryRhythmProfile } : {}),
+          ...(retryStageMaxAttempts ? { stageMaxAttempts: Number.parseInt(retryStageMaxAttempts, 10) } : {})
         })
       });
       accepted = Boolean(data.accepted || data.running);
@@ -2510,6 +2529,10 @@ function restoreNovelPipelineInputs(pipeline = {}) {
     $('rhythmProfile').value = pipeline.rhythmProfile || snapshot.rhythmProfile || 'connected';
     syncCustomSelect($('rhythmProfile'));
   }
+  if ($('stageMaxAttempts')) {
+    $('stageMaxAttempts').value = String(pipeline.stageMaxAttempts || 2);
+    syncCustomSelect($('stageMaxAttempts'));
+  }
   if ($('chapterSaveRoot')) {
     $('chapterSaveRoot').value = pipeline.chapterSaveRoot || snapshot.chapterSaveRoot || pipeline.projectPath || '';
   }
@@ -2530,6 +2553,10 @@ function restoreNovelPipelineSaveInputs(pipeline = {}) {
   if ($('rhythmProfile')) {
     $('rhythmProfile').value = pipeline.rhythmProfile || snapshot.rhythmProfile || 'connected';
     syncCustomSelect($('rhythmProfile'));
+  }
+  if ($('stageMaxAttempts')) {
+    $('stageMaxAttempts').value = String(pipeline.stageMaxAttempts || 2);
+    syncCustomSelect($('stageMaxAttempts'));
   }
   if ($('chapterSaveRoot')) {
     $('chapterSaveRoot').value = pipeline.chapterSaveRoot || snapshot.chapterSaveRoot || pipeline.projectPath || '';
@@ -5064,6 +5091,7 @@ const serialExecutionContextFields = [
   'chapterLength',
   'targetLength',
   'rhythmProfile',
+  'stageMaxAttempts',
   'audience',
   'tone'
 ];

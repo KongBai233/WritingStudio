@@ -140,9 +140,9 @@ async function executeSequentialNovelCheck(options) {
     if (report.chapters[index]?.status === 'completed') continue;
     if (budgetHit || performance.now() - started >= budgetMs || report.calls.length - initialCalls >= maxCalls) { report.status = 'budget_exhausted'; break; }
     const created = checkpoint?.pipelines[index] || createNovelPipeline({ projectPath, title: '旧站寄存单', chapterNumber: chapter, targetLength, sourceText,
-      brief: chapters[index].brief, executionMode: 'automatic', autoSaveChapter: true, rhythmProfile: 'connected' }, { id: `pipeline-sequential-chapter-${chapter}` });
+      brief: chapters[index].brief, executionMode: 'automatic', autoSaveChapter: true, rhythmProfile: 'connected', stageMaxAttempts: 1 }, { id: `pipeline-sequential-chapter-${chapter}` });
     store.write(created);
-    const outcome = await runAutomaticNovelPipeline(created, { store, retry: created.status === 'failed', executeStage: async (pipeline, { retry }) => {
+    const outcome = await runAutomaticNovelPipeline(created, { store, stageMaxAttempts: 1, retry: created.status === 'failed', executeStage: async (pipeline, { retry }) => {
       const running = retry ? retryNovelPipelineStage(pipeline) : startNovelPipelineStage(pipeline);
       store.write(running);
       const stage = running.currentStage;

@@ -442,6 +442,17 @@
               </select>
               <small id="rhythmProfileHint">默认减少几个字或十几个字的连续短句。</small>
             </label>
+            <label class="novelRhythmControl" for="stageMaxAttempts">
+              <span>失败自动重试</span>
+              <select id="stageMaxAttempts" aria-describedby="stageMaxAttemptsHint">
+                <option value="1">1 次（不自动重试）</option>
+                <option value="2" selected>2 次（失败重试 1 次）</option>
+                <option value="3">3 次（失败重试 2 次）</option>
+                <option value="4">4 次（失败重试 3 次）</option>
+                <option value="5">5 次（失败重试 4 次）</option>
+              </select>
+              <small id="stageMaxAttemptsHint">单阶段失败自动重试，耗尽后再终止报错。</small>
+            </label>
             <div id="novelSerialOptions" class="novelSerialOptions" hidden>
               <label>章节数 <input id="serialChapterCount" type="number" min="1" max="50" value="3" /></label>
               <label><input id="serialAutoPolishSave" type="checkbox" checked /> 每章完成技能链后自动保存</label>
@@ -908,7 +919,7 @@
     </div>
   </main>
 
-  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3-obsidian-sync-1-path-picker-1-rhythm-retry-2"></script>
+  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3-obsidian-sync-1-path-picker-1-rhythm-retry-2-stage-retry-1"></script>
     <!-- app.js cache token includes pipeline-jobs-1 via query below -->
     <!-- cache-bust: pipeline-jobs-1 -->
 <script type="module" src="/particle-background.mjs?v=1"></script>
