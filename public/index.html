@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Herness Writing Studio</title>
+  <title>Hermes Writing Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet">
@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="/visual-polish.css" />
   <link rel="stylesheet" href="/graph-polish.css" />
   <link rel="stylesheet" href="/project-polish.css?v=project-memory-clear-1" />
-  <link rel="stylesheet" href="/serial-polish.css?v=novel-structure-gate-1-novel-engine-router-3-obsidian-sync-1" />
+  <link rel="stylesheet" href="/serial-polish.css?v=novel-structure-gate-1-novel-engine-router-3-obsidian-sync-1-path-picker-1" />
   <link rel="stylesheet" href="/workbench-final.css?v=responsive-workbench-7" />
   <link rel="stylesheet" href="/particle-background.css?v=1" />
 </head>
@@ -23,7 +23,7 @@
     <nav class="topbar" aria-label="顶部导航">
       <div class="brand">
         <span class="brandMark">✦</span>
-        <span>Herness Writing Studio</span>
+        <span>Hermes Writing Studio</span>
       </div>
       <div class="navPills">
         <span>本地技能库</span>
@@ -207,6 +207,49 @@
         <div class="confirmDialogActions">
           <button id="cancelModelProfileDelete" type="button" class="ghost">取消</button>
           <button id="confirmModelProfileDelete" type="button" class="confirmDanger">确认删除</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="pathPickerDialog" class="pathPickerDialog" aria-labelledby="pathPickerTitle" aria-describedby="pathPickerSubtitle">
+      <div class="pathPickerShell">
+        <div class="pathPickerHead">
+          <div>
+            <p class="cardLabel">Path Browser</p>
+            <h3 id="pathPickerTitle">选择本地文件夹</h3>
+            <p id="pathPickerSubtitle">双击文件夹进入内部，或直接点击底部按钮选择当前目录</p>
+          </div>
+          <button id="pathPickerClose" type="button" class="ghost small" aria-label="关闭路径选择器">关闭</button>
+        </div>
+        <div id="pathPickerRoots" class="pathPickerRoots" aria-label="常用位置与盘符"></div>
+        <div class="pathPickerToolbar">
+          <button id="pathPickerUp" type="button" class="ghost">上级</button>
+          <input id="pathPickerAddress" type="text" placeholder="输入本地目录路径后回车跳转" aria-label="当前目录路径" />
+          <button id="pathPickerGo" type="button" class="ghost">转到</button>
+          <button id="pathPickerRefresh" type="button" class="ghost">刷新</button>
+          <button id="pathPickerNewFolderToggle" type="button" class="ghost">新建文件夹</button>
+        </div>
+        <div id="pathPickerNewFolderRow" class="pathPickerNewFolderRow" hidden>
+          <input id="pathPickerNewFolderInput" type="text" placeholder="输入新文件夹名称" aria-label="新文件夹名称" />
+          <button id="pathPickerNewFolderCreate" type="button" class="primary">创建并进入</button>
+        </div>
+        <div class="pathPickerSubToolbar">
+          <label class="pathPickerHiddenToggle">
+            <input id="pathPickerShowHidden" type="checkbox" />
+            <span>显示隐藏文件/文件夹</span>
+          </label>
+        </div>
+        <p id="pathPickerMessage" class="pathPickerMessage" hidden></p>
+        <div id="pathPickerList" class="pathPickerList" role="listbox" aria-label="目录内容列表"></div>
+        <div class="pathPickerFoot">
+          <div id="pathPickerSelection" class="pathPickerSelection">请浏览并选择一个文件夹</div>
+          <div class="pathPickerActions">
+            <button id="pathPickerNativeBtn" type="button" class="ghost" title="尝试唤起操作系统原生文件对话框">系统弹窗</button>
+            <div class="pathPickerActionsRight">
+              <button id="pathPickerCancel" type="button" class="ghost">取消</button>
+              <button id="pathPickerConfirm" type="button" class="primary">选择当前目录</button>
+            </div>
+          </div>
         </div>
       </div>
     </dialog>
@@ -865,7 +908,7 @@
     </div>
   </main>
 
-  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3-obsidian-sync-1"></script>
+  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3-obsidian-sync-1-path-picker-1"></script>
     <!-- app.js cache token includes pipeline-jobs-1 via query below -->
     <!-- cache-bust: pipeline-jobs-1 -->
 <script type="module" src="/particle-background.mjs?v=1"></script>

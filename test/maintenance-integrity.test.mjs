@@ -118,6 +118,6 @@ test('first-time Python provisioning cleans a partial venv after validation fail
     assert.equal(fs.existsSync(path.join(sandbox, '.venv.previous')), false);
     assert.equal(fs.existsSync(path.join(sandbox, '.venv.bootstrap')), false);
   } finally {
-    fs.rmSync(sandbox, { recursive: true, force: true });
+    fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

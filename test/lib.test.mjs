@@ -565,7 +565,8 @@ test('native path picker script brings the chooser to the foreground with a topm
   const server = readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
   assert.match(server, /TopMost = \$true/);
   assert.match(server, /ShowInTaskbar = \$false/);
-  assert.match(server, /WindowState = 'Minimized'/);
+  assert.match(server, /Opacity = 0/);
+  assert.match(server, /StartPosition = 'CenterScreen'/);
   assert.match(server, /ShowDialog\(\$owner\)/);
 });
 

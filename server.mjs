@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertAllowedOrigin, DEFAULT_STUDIO_HOST, hardenPrivateFilePermissions, isPathInside, readJsonBody as readJson, resolveApiTestProfile, staticContentType, studioSecurityHeaders } from './server-security.mjs';
 import { isNovelProseRequest, isNovelProsePipelineStage, validateNovelRunAction } from './public/novel-structure-policy.js';
@@ -41,6 +41,7 @@ import { runAutomaticNovelPipeline } from './novel-pipeline-runner.mjs';
 import { createNovelPipelineJobController, startAutomaticNovelPipelineJob } from './novel-pipeline-jobs.mjs';
 import { unassessedNovelPublicationAssessment } from './novel-quality-verification.mjs';
 import { ALLOWED_OBSIDIAN_SYNC_KINDS, assertValidVaultPath, normalizeObsidianConfigFields, obsidianStatus, ensureObsidianVault, syncChapterToObsidian, syncMemoryToObsidian, syncSettingToObsidian, syncScoreToObsidian, syncProjectToObsidian } from './obsidian-sync.mjs';
+import { createDirectoryEntry, listDirectoryEntries } from './fs-browser.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(__dirname, 'public');
@@ -524,50 +525,66 @@ function resolveWindowsPowerShellPath() {
 }
 function pickWindowsPath(kind = 'directory') {
   const powershellPath = resolveWindowsPowerShellPath();
-  if (!fs.existsSync(powershellPath)) throw new Error('当前环境缺少 Windows PowerShell，无法打开原生路径选择器');
-  const pickerScript = kind === 'file'
+  if (!fs.existsSync(powershellPath)) {
+    return Promise.reject(new Error('当前环境缺少 Windows PowerShell，无法打开原生路径选择器'));
+  }
+  const dialogScript = kind === 'file'
     ? [
-        'Add-Type -AssemblyName System.Windows.Forms',
-        'Add-Type -AssemblyName System.Drawing',
-        '$owner = New-Object System.Windows.Forms.Form',
-        "$owner.StartPosition = 'Manual'",
-        '$owner.Location = New-Object System.Drawing.Point(-32000,-32000)',
-        "$owner.Size = New-Object System.Drawing.Size(1,1)",
-        '$owner.ShowInTaskbar = $false',
-        '$owner.TopMost = $true',
-        "$owner.WindowState = 'Minimized'",
-        '$owner.Opacity = 0',
-        '$owner.Show()',
-        '$owner.Activate()',
         '$dialog = New-Object System.Windows.Forms.OpenFileDialog',
         '$dialog.Multiselect = $false',
         "$dialog.RestoreDirectory = $true",
-        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
         'try { if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dialog.FileName } } finally { $owner.Close(); $owner.Dispose(); $dialog.Dispose(); }'
-      ].join('; ')
+      ]
     : [
-        'Add-Type -AssemblyName System.Windows.Forms',
-        'Add-Type -AssemblyName System.Drawing',
-        '$owner = New-Object System.Windows.Forms.Form',
-        "$owner.StartPosition = 'Manual'",
-        '$owner.Location = New-Object System.Drawing.Point(-32000,-32000)',
-        "$owner.Size = New-Object System.Drawing.Size(1,1)",
-        '$owner.ShowInTaskbar = $false',
-        '$owner.TopMost = $true',
-        "$owner.WindowState = 'Minimized'",
-        '$owner.Opacity = 0',
-        '$owner.Show()',
-        '$owner.Activate()',
         '$dialog = New-Object System.Windows.Forms.FolderBrowserDialog',
-        '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+        '$dialog.UseDescriptionForTitle = $true',
+        "$dialog.Description = '请选择文件夹'",
         'try { if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $dialog.SelectedPath } } finally { $owner.Close(); $owner.Dispose(); $dialog.Dispose(); }'
-      ].join('; ');
-  const result = spawnSync(powershellPath, ['-NoProfile', '-STA', '-Command', pickerScript], { encoding: 'utf8', timeout: 300000 });
-  if (result.error) throw result.error;
-  if (result.status && result.status !== 0 && !(result.stdout || '').trim()) {
-    throw new Error((result.stderr || result.stdout || '打开原生路径选择器失败').trim());
-  }
-  return String(result.stdout || '').trim();
+      ];
+  const pickerScript = [
+    'Add-Type -AssemblyName System.Windows.Forms',
+    'Add-Type -AssemblyName System.Drawing',
+    '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8',
+    '$owner = New-Object System.Windows.Forms.Form',
+    "$owner.StartPosition = 'CenterScreen'",
+    '$owner.Size = New-Object System.Drawing.Size(1,1)',
+    '$owner.ShowInTaskbar = $false',
+    '$owner.TopMost = $true',
+    '$owner.Opacity = 0',
+    '$owner.Show()',
+    '$owner.Activate()',
+    ...dialogScript
+  ].join('; ');
+  return new Promise((resolve, reject) => {
+    const child = spawn(powershellPath, ['-NoProfile', '-STA', '-Command', pickerScript], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    });
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (err, value = '') => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (err) reject(err);
+      else resolve(value);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      finish(new Error('打开原生路径选择器超时，请重试或直接粘贴路径'));
+    }, 300000);
+    child.stdout.on('data', chunk => { stdout += chunk.toString('utf8'); });
+    child.stderr.on('data', chunk => { stderr += chunk.toString('utf8'); });
+    child.on('error', err => finish(err));
+    child.on('close', code => {
+      const picked = stdout.trim();
+      if (code && code !== 0 && !picked) {
+        return finish(new Error((stderr || stdout || '打开原生路径选择器失败').trim()));
+      }
+      finish(null, picked);
+    });
+  });
 }
 function serveStatic(req, res) {
   const requested = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
@@ -1002,7 +1019,22 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/pick-path' && req.method === 'POST') {
       const body = await readJson(req);
-      return send(res, 200, { path: pickWindowsPath(body.kind === 'file' ? 'file' : 'directory') });
+      return send(res, 200, { path: await pickWindowsPath(body.kind === 'file' ? 'file' : 'directory') });
+    }
+    if (url.pathname === '/api/fs/list' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 200, listDirectoryEntries({
+        path: body.path || '',
+        kind: body.kind === 'file' ? 'file' : 'directory',
+        showHidden: body.showHidden === true
+      }));
+    }
+    if (url.pathname === '/api/fs/mkdir' && req.method === 'POST') {
+      const body = await readJson(req);
+      return send(res, 200, createDirectoryEntry({
+        parentPath: body.parentPath || '',
+        name: body.name || ''
+      }));
     }
     if (url.pathname === '/api/webnovel/preflight' && req.method === 'POST') {
       const body = await readJson(req);

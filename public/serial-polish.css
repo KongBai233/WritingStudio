@@ -1602,3 +1602,45 @@ body[data-workspace="serial"] #chapterSaveStatus{
 .obsidianHistoryEmpty{color:#86a4b8;font-size:12px;padding:4px 0}
 .obsidianHistoryActions{display:flex;justify-content:flex-end;margin-top:8px}
 @media (max-width:720px){.obsidianSettingsSummary{flex-direction:column;align-items:flex-start}.obsidianSettingsSummaryMeta{width:100%;justify-content:space-between}.obsidianSettingsActions{display:grid;grid-template-columns:1fr}.obsidianSettingsActions button{width:100%}}
+
+
+/* Built-in Web Path Picker Dialog (dark-glass theme) */
+.pathPickerDialog{width:min(760px,calc(100vw - 28px));max-width:none;padding:0;border:1px solid rgba(0,245,255,.32);border-radius:16px;background:linear-gradient(180deg,#081120,#050a14);color:var(--text);box-shadow:0 32px 100px rgba(0,0,0,.72),0 0 36px rgba(0,245,255,.12)}
+.pathPickerDialog::backdrop{background:rgba(1,4,12,.76);backdrop-filter:blur(6px)}
+.pathPickerShell{display:grid;gap:12px;padding:18px 20px 18px}
+.pathPickerHead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.pathPickerHead h3{margin:2px 0 4px;font-size:18px;line-height:1.25;color:#f1ffff}
+.pathPickerHead p:not(.cardLabel){margin:0;color:#93b2c6;font-size:12px;line-height:1.45}
+.pathPickerRoots{display:flex;flex-wrap:wrap;gap:6px}
+.pathPickerRootBtn{min-height:28px;padding:4px 10px;border-radius:999px;border:1px solid rgba(155,233,255,.18);background:rgba(255,255,255,.035);color:#bfe4f6;font-size:12px;cursor:pointer;clip-path:none;text-transform:none;letter-spacing:0}
+.pathPickerRootBtn:hover{border-color:rgba(0,245,255,.45);color:#f0ffff;background:rgba(0,245,255,.1)}
+.pathPickerRootBtn.active{border-color:rgba(64,255,178,.48);background:rgba(64,255,178,.14);color:#caffea}
+.pathPickerToolbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+.pathPickerToolbar input{min-height:36px;padding:7px 11px;font-family:var(--mono);font-size:12px}
+.pathPickerToolbar button{min-height:36px;padding:6px 11px;font-size:12px;white-space:nowrap;clip-path:none;border-radius:10px;text-transform:none;letter-spacing:0}
+.pathPickerSubToolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pathPickerHiddenToggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#9bb6c9;cursor:pointer}
+.pathPickerHiddenToggle input{width:15px;height:15px;margin:0;accent-color:var(--neon-cyan)}
+.pathPickerNewFolderRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid rgba(64,255,178,.24);border-radius:10px;background:rgba(64,255,178,.05)}
+.pathPickerNewFolderRow[hidden]{display:none}
+.pathPickerMessage{margin:0;padding:7px 10px;border-radius:10px;border:1px solid rgba(155,233,255,.16);background:rgba(0,245,255,.06);color:#bfefff;font-size:12px;line-height:1.45}
+.pathPickerMessage.is-warn{border-color:rgba(255,207,102,.34);background:rgba(255,207,102,.1);color:#ffe29a}
+.pathPickerMessage.is-error{border-color:rgba(255,121,121,.4);background:rgba(255,121,121,.12);color:#ffb3b3}
+.pathPickerMessage.is-ok{border-color:rgba(64,255,178,.36);background:rgba(64,255,178,.1);color:#a8ffd8}
+.pathPickerList{height:min(320px,44vh);overflow:auto;border:1px solid rgba(155,233,255,.15);border-radius:12px;padding:6px;background:rgba(1,6,15,.64);display:grid;align-content:start;gap:4px}
+.pathPickerRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;border:1px solid transparent;border-radius:10px;padding:2px 4px;transition:background .12s ease,border-color .12s ease}
+.pathPickerRow:hover{background:rgba(0,245,255,.07);border-color:rgba(0,245,255,.2)}
+.pathPickerRow.selected{background:linear-gradient(135deg,rgba(64,255,178,.16),rgba(0,245,255,.09));border-color:rgba(64,255,178,.48)}
+.pathPickerRowMain{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px;align-items:center;text-align:left;background:transparent;border:0;color:#e4f7ff;padding:7px 8px;min-height:34px;cursor:pointer;clip-path:none;text-transform:none;letter-spacing:0;box-shadow:none}
+.pathPickerRowMain:hover{background:transparent;box-shadow:none}
+.pathPickerRowIcon{font-size:14px;line-height:1}
+.pathPickerRowName{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pathPickerRowMeta{font-family:var(--mono);font-size:11px;color:#84a5ba;white-space:nowrap}
+.pathPickerEnterBtn{min-height:28px;padding:4px 9px;font-size:11px;border-radius:8px;clip-path:none;text-transform:none;letter-spacing:0}
+.pathPickerEmpty{padding:28px 16px;text-align:center;color:#89a8bc;font-size:12px;line-height:1.6}
+.pathPickerFoot{display:grid;gap:10px;padding-top:6px;border-top:1px solid rgba(155,233,255,.12)}
+.pathPickerSelection{font-family:var(--mono);font-size:11px;color:#a9d8ec;word-break:break-all;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.03);border:1px solid rgba(155,233,255,.12)}
+.pathPickerActions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pathPickerActionsRight{display:flex;align-items:center;gap:8px;margin-left:auto}
+.pathPickerActions button{min-height:36px;padding:7px 14px;border-radius:10px;clip-path:none;text-transform:none;letter-spacing:0}
+@media (max-width:720px){.pathPickerToolbar{grid-template-columns:auto minmax(0,1fr) auto}.pathPickerActions{flex-direction:column;align-items:stretch}.pathPickerActionsRight{width:100%;display:grid;grid-template-columns:1fr 1fr;margin-left:0}}

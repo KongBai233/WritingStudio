@@ -89,7 +89,10 @@ export function createObsidianUiController({
 
   async function pickObsidianVault() {
     try {
-      const selected = await requestNativePathPick('directory');
+      const selected = await requestNativePathPick('directory', {
+        initialPath: $('obsidianVault')?.value || '',
+        title: '选择 Obsidian Vault 文件夹'
+      });
       if (!selected) return;
       setPathInputValue('obsidianVault', selected);
       await loadObsidianSettingsStatus({ probeForm: true, showMessage: true });

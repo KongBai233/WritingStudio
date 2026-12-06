@@ -27,7 +27,8 @@ import {
   stopSerialExecution
 } from './novel-execution-state.mjs?v=context-isolation-4';
 import { parseChapterNumber } from './chapter-number.mjs?v=chapter-number-1';
-import { createObsidianUiController } from './obsidian-ui.mjs?v=obsidian-ui-1';
+import { createObsidianUiController } from './obsidian-ui.mjs?v=obsidian-ui-2';
+import { createPathPickerController } from './path-picker-ui.mjs?v=path-picker-1';
 
 const $ = (id) => document.getElementById(id);
 let allSkills = [];
@@ -1398,14 +1399,25 @@ async function restoreNovelWorkflowArtifacts(projectPath = '', projectId = '', e
   updateNovelWorkflowHub();
   return data.workflows || {};
 }
-async function requestNativePathPick(kind = 'directory') {
-  const { path } = await api('/api/pick-path', { method:'POST', body: JSON.stringify({ kind }) });
-  if (!path) {
+async function requestNativePathPick(kind = 'directory', options = {}) {
+  const modalPromise = pathPickerUi.openPathPicker({
+    kind,
+    initialPath: options.initialPath || '',
+    title: options.title || ''
+  });
+  let selectedPath = '';
+  if (modalPromise) {
+    selectedPath = await modalPromise;
+  } else {
+    const data = await api('/api/pick-path', { method:'POST', body: JSON.stringify({ kind }) });
+    selectedPath = data?.path || '';
+  }
+  if (!selectedPath) {
     const error = new Error('已取消选择');
     error.name = 'AbortError';
     throw error;
   }
-  return path;
+  return selectedPath;
 }
 function setPathInputValue(inputId, value = '') {
   if (!$(inputId)) return;
@@ -1414,7 +1426,10 @@ function setPathInputValue(inputId, value = '') {
 }
 async function pickLocalPath(kind = 'directory') {
   try {
-    const selected = await requestNativePathPick(kind);
+    const selected = await requestNativePathPick(kind, {
+      initialPath: $('localPath')?.value || '',
+      title: kind === 'file' ? '选择本地文件' : '选择本地小说项目文件夹'
+    });
     if (!selected) return;
     setPathInputValue('localPath', selected);
     await readLocalPath({ autoBridge: true, silent: false });
@@ -1425,7 +1440,10 @@ async function pickLocalPath(kind = 'directory') {
 }
 async function pickChapterSaveRoot() {
   try {
-    const selected = await requestNativePathPick('directory');
+    const selected = await requestNativePathPick('directory', {
+      initialPath: $('chapterSaveRoot')?.value || '',
+      title: '选择章节保存根目录'
+    });
     if (!selected) return;
     setPathInputValue('chapterSaveRoot', selected);
     setStatus(`已选择保存目录：${selected}`, 'ok');
@@ -5610,6 +5628,8 @@ if ($('buildWebnovelObsidianPage')) $('buildWebnovelObsidianPage').onclick = () 
 if ($('exportWebnovelObsidianPage')) $('exportWebnovelObsidianPage').onclick = () => buildWebnovelObsidianPageAction(true);
 if ($('buildWebnovelObsidianOverview')) $('buildWebnovelObsidianOverview').onclick = () => buildWebnovelObsidianOverviewAction(false);
 if ($('exportWebnovelObsidianOverview')) $('exportWebnovelObsidianOverview').onclick = () => buildWebnovelObsidianOverviewAction(true);
+const pathPickerUi = createPathPickerController({ $, api });
+pathPickerUi.bindControls();
 const obsidianUi = createObsidianUiController({
   $,
   api,
