@@ -1,124 +1,197 @@
+<div align="center">
+
 # Hermes Writing Studio
 
-面向中文文章与长篇小说创作的本地 Web 工作台（零运行时 npm 依赖），集成 OpenAI 兼容大模型 API、Hermes/OpenClaw 写作技能、七阶段小说创作与可信质量闭环，以及按项目隔离的 Obsidian Vault 自动同步。
+**面向长篇小说与中文深度写作的本地工程化创作工作台**
 
-## 环境要求与启动
+*七阶段受控流水线 · 证据绑定双审闭环 · 状态账本与跨章记忆 · Obsidian 项目隔离同步*
 
-- **Node.js**：`>= 23.0.0`（主服务使用原生 ESM 与内置 `node:http` / `node:test`，无需 `npm install`）
-- **Python**（可选，用于 `webnovel-writer` 桥接与 Python 测试）：`>= 3.10`。Windows 上使用 Python 桥接功能或运行完整 Python 测试前，先在本目录执行 `./setup-python.ps1` 安装锁定依赖。
+![Node.js](https://img.shields.io/badge/Node.js-%3E%3D23-339933?style=flat-square&logo=node.js&logoColor=white)
+![Dependencies](https://img.shields.io/badge/Runtime_Deps-Zero-00b894?style=flat-square)
+![Tests](https://img.shields.io/badge/Node_Tests-834_Cases-0984e3?style=flat-square)
+![API](https://img.shields.io/badge/LLM_API-OpenAI_Compatible-6c5ce7?style=flat-square)
+![Obsidian](https://img.shields.io/badge/Obsidian-Vault_Sync-7c3aed?style=flat-square&logo=obsidian&logoColor=white)
 
-### Windows
+[快速开始](#快速开始) · [架构与质量闭环](#架构与质量闭环) · [核心能力](#核心能力) · [Obsidian 同步](#obsidian-vault-同步) · [目录结构](#目录结构) · [测试与评测](#测试与评测)
 
-```bat
-writing-studio.cmd start
-```
-
-或直接运行：
-
-```bat
-npm start
-```
-
-常用运维命令：
-
-```bat
-writing-studio.cmd status
-writing-studio.cmd restart
-writing-studio.cmd stop
-writing-studio.cmd logs
-```
-
-### Linux / WSL
-
-```bash
-./writing-studio start
-```
-
-启动后访问：<http://127.0.0.1:8664>（支持通过 `.env` 或环境变量 `WRITING_STUDIO_HOST`、`WRITING_STUDIO_PORT` 覆盖监听地址与端口）。
+</div>
 
 ---
 
-## 核心功能
+## 为什么做 Hermes Writing Studio？
 
-### 1. 多工作区创作台
-- **单篇创作**：支持从零创作、润色改写、评审诊断、只评分、扩写续写、大纲策划，自动发现 `~/.hermes/skills` 中的文章、公众号、小红书、SEO、Newsletter、小说、去 AI 味、深度研究等技能，并提供多维自动评分与历史任务继续优化。
-- **项目记忆与知识图谱**：支持本地小说项目导入、归属识别与隔离，集成 `webnovel-writer/` 预检、上下文提取、知识查询、章节审查，以及 Obsidian 人物关系页与全书总览导出。
-- **交互粒子背景**：星尘背景随鼠标扰动、空白处按住散开/松开聚拢，顶部开关可暂停；尊重系统“减少动态效果”偏好，后台标签自动暂停且不拦截点击与编辑。
+大多数 AI 写作工具停留在「单轮对话 + 自由生成」阶段，在长篇连载中很容易出现**设定漂移、角色提前知情、前后动作矛盾、AI 腔泛滥、返修越改越短**等系统性失真。
 
-### 2. 七阶段长篇小说引擎
-默认七阶段流水线按顺序执行：**立项（`init`）→ 架构（`architecture`）→ 章纲（`outline`）→ 写章（`draft`）→ 审查（`review`）→ 返修（`revision`）→ 沉淀（`settle`）**。
-- 校验真实技能已安装后，从 `novel-skill-adapters/` 加载裁剪后的 API-safe 规则进入提示词，完整技能中的 Agent、脚本与文件操作指令不会进入纯文本模型调用。
-- 支持单章与连载自动编排、断点恢复、跨项目归属隔离、保存失败保留产物与重试。
-- 支持在当前小说项目的 `设定/文风.md` 配置文风规则、在 `设定/样章锚点.md` 放入认可样例，由引擎在写作、续写、审查与返修中自动校准。
+**Hermes Writing Studio** 将长篇创作拆解为一套**可校验、可溯源、可恢复、零运行时依赖**的本地工程系统：
 
-### 3. 可信质量验证与盲读闭环
-- **语义复审 + 独立读者盲读**：每轮返修复审和手动重新复审会并发调用语义终审与独立读者盲读（盲读仅传入当前正文和固定阅读标准，不传章纲、旧稿、记忆或评分）。盲读问题使用 `B` 编号进入统一问题账本；所有引文必须能在正文中逐字定位，无法定位或格式无效时按 fail-closed 标记待复审，不自动覆盖正文。
-- **关联引文与局部场景返修**：支持前后对照的关联引文（`relatedEvidence`）定位重复描写、重复动作与人物表达问题。第二轮定向返修对可唯一定位的局部问题建立场景片段窗口并由程序精确拼接，片段外正文保持不变；篇幅不合格或全章问题则回退整章返修，并受篇幅退步保护。
-- **连贯叙事节奏判定（`measurementVersion: 5`）**：分开统计对白、叙述与显式韵文，联合段落结构与句长进行判定，同时保留微短句占比与连续短段独立上限，并在质量面板展示参与拦截比例、原始比例及问题原文行号。历史报告保留原有统计，不自动重算。
-- **逐场场景验收**：新执行的章纲输出按顺序编号的场景计划（目标、动机、阻力、选择、结果），终审逐场核对正文证据与实际变化；缺场或验收无效时仍允许保存正文，但暂停进入沉淀与下一章。
-- **诚实状态标注**：质量面板使用“自动检查通过”并明确列出剩余建议数，不把模型门槛等同于人工审稿认可。
+- **零外部 npm 运行时依赖**：后端完全基于原生 Node.js ESM（`node:http` / `node:test`），前端采用原生 HTML/CSS/ESM，无需打包构建，开箱即用。
+- **证据驱动而非“模型自评通过”**：终审、盲读、场景验收与沉淀全部要求**逐字可定位的原文证据**，严格区分“自动检查通过（附剩余建议数）”与人工审稿认可。
+- **本地优先与安全隔离**：模型配置、API Key 与项目产物全部保存在本机；跨项目归属、路径边界与符号链接逃逸均有服务端强制拦截。
 
-### 4. 状态账本、上下文清单与历史记忆检索
-- **状态变化账本**：分开记录世界状态与角色知情边界，展示记录/发生/获知章节、逐字引文出处与替代关系，详见 [状态账本说明](docs/novel-state-ledger.md) 与 [角色知情状态说明](docs/character-knowledge-state.md)。
-- **本章上下文清单**：写章、审查和返修自动记录实际载入的目标、前置产物、人物知情边界与文风来源，可在阶段产物下展开查看，不新增模型调用，详见 [上下文清单说明](docs/novel-chapter-context.md)。
-- **项目本地相关记忆检索**：按当前章纲和需求在 `.writing-studio/memory` 的历史沉淀中做本地词面检索（上限 500 份 / 8 MiB，单份 128 KiB，最多注入 6 段 × 700 字符），严格排除未知、当前与未来章节，不新增模型调用。
+---
 
-### 5. Obsidian Vault 自动同步（按项目隔离）
-- **设置页可视化配置**：在「设置 → Obsidian Vault 自动同步」中可配置 Vault 路径（支持原生“选文件夹”，留空时回退环境变量 `WRITING_STUDIO_OBSIDIAN_VAULT`）、启用开关、即时状态探测与一键“初始化 Vault”（自动创建 `.obsidian/` 与 `WritingStudio/`）。
-- **多项目目录隔离**：保存章节、评分、阶段沉淀或点击连载区「同步到 Obsidian」时，带项目上下文的内容自动写入 `<Vault>/WritingStudio/<项目名>/{正文,沉淀,设定,评审}`，不同小说项目互不覆盖；无项目上下文的独立文章写入 `<Vault>/WritingStudio/{正文,沉淀,设定,评审}`。
-- **安全与可靠写入**：自动对 YAML frontmatter 特殊字符与保留字做规范转义，校验 Vault 与源项目路径及符号链接边界，采用临时文件原子写入，并保留前端同步状态徽章与最近 50 条同步历史。
+## 架构与质量闭环
 
-### 6. 大模型池与流式传输
-- 模型调用仅走 OpenAI 兼容 API，支持多组配置管理、主/备 API 自动故障转移、`/models` 自动发现、连接测试与完整性校验的 SSE 流式接收，详见 [小说接口与传输说明](docs/novel-api-transport.md)。
-- 配置与 API Key 仅保存于本机 `~/.hermes/writing-studio/config.json`（严格限制为当前用户与系统访问权限）。
+默认长篇小说引擎按七阶段受控推进，并在返修环节引入**并发语义终审 + 独立读者盲读**的双审闭环与**局部场景锚点返修**：
+
+```mermaid
+flowchart LR
+    A["1. 立项 init"] --> B["2. 架构 architecture"]
+    B --> C["3. 章纲 outline<br/>(结构化场景计划)"]
+    C --> D["4. 写章 draft<br/>(上下文清单 + 历史记忆)"]
+    D --> E["5. 审查 review<br/>(逐字原文证据账本)"]
+    E --> F["6. 返修 revision<br/>(首轮返修 / 局部锚点返修)"]
+    F --> G{"并发双审闭环"}
+    G --> G1["语义终审<br/>(逐场验收 + 评分)"]
+    G --> G2["独立读者盲读<br/>(纯正文视角 B 问题)"]
+    G1 --> H{"自动门槛<br/>(篇幅/节奏/证据/场景)"}
+    G2 --> H
+    H -- "未通过且仍有返修预算" --> F
+    H -- "通过" --> I["7. 沉淀 settle<br/>(世界状态 + 角色知情账本)"]
+    I --> J["本地记忆库 / Obsidian Vault"]
+    J -. "跨章检索注入" .-> D
+```
+
+---
+
+## 核心能力
+
+### 1. 七阶段长篇小说引擎与 API-Safe 技能适配
+- **受控技能注入**：从 `novel-skill-adapters/` 加载裁剪后的 13 份 API-safe 核心写作、审查、返修与沉淀规则，隔离完整技能中的 Agent、Shell 与文件操作指令，避免污染纯文本模型调用。
+- **单章与连载编排**：支持自动编排、断点恢复、保存失败保留阶段产物与安全重试，以及跨项目归属隔离（`projectPath` + 持久化 `projectId`）。
+- **项目文风与样章锚点**：自动读取项目内 `设定/文风.md` 与 `设定/样章锚点.md`，在写作、续写、审查与返修阶段统一校准叙事距离、动作感知衔接与角色声音。
+
+### 2. 可信质量验证与防退化护栏
+- **并发双审（语义终审 + 独立读者盲读）**：盲读仅传入当前正文与固定阅读标准，不接触章纲、旧稿、记忆与评分，专注揪出重复解释、主语断链、动作顺序矛盾与模板化停顿；问题以 `B` 编号进入统一账本。
+- **关联引文与局部锚点返修**：支持 `relatedEvidence` 前后对照定位重复描写与重复动作；第二轮定向返修对可唯一定位的问题切出局部场景窗口精确拼接，片段外正文一字不动，并受**篇幅退步保护**。
+- **连贯叙事节奏统计（`measurementVersion: 5`）**：分开识别对白、叙述与显式韵文，结合段落结构与句长联合判定，同时对微短句与连续短段设独立上限，给出问题原文行号。
+- **逐场场景验收**：章纲输出结构化场景目标、阻力、选择与结果，终审逐场提供正文证据；缺场或验收无效时正文仍可保存，但阻断进入沉淀与下一章。
+
+### 3. 状态账本、上下文清单与历史记忆检索
+- **状态变化账本**：将**世界状态（`worldStates`）**与**角色知情边界（`knowledgeStates`）**分开建账，记录发生/获知章节、逐字引文来源与替代关系，防止角色“未获告知却提前知道”。
+- **本章上下文清单**：自动索引写章、审查、返修实际载入的目标、前置产物、知情约束与文风来源，支持在页面直接展开核查，不新增模型调用。
+- **本地词面记忆检索**：在项目 `.writing-studio/memory` 的历史沉淀中按章纲与需求检索相关片段（扫描上限 500 份 / 8 MiB，最多注入 6 段 × 700 字符），严格排除未知、当前及未来章节。
+
+### 4. 多工作区与通用写作台
+- **全场景写作**：覆盖从零创作、润色改写、评审诊断、只评分、扩写续写、大纲策划，自动发现 `~/.hermes/skills` 中的公众号、小红书、SEO、Newsletter、去 AI 味、深度研究等技能。
+- **项目记忆与知识图谱**：内嵌 `webnovel-writer/` 桥接能力（预检、上下文、知识查询、章节审查、React + Vite 可视化看板）以及 Obsidian 人物关系页与全书总览导出。
+- **大模型池与高可靠传输**：仅使用 OpenAI 兼容 API，支持多配置管理、主备自动故障转移、`/models` 自动发现、连接测试与完整性校验的 SSE 流式传输。
+
+---
+
+## Obsidian Vault 同步
+
+在工作台 **「设置 → Obsidian Vault 自动同步」** 中即可完成全部可视化配置：支持原生「选文件夹」（留空时自动回退环境变量 `WRITING_STUDIO_OBSIDIAN_VAULT`）、启用开关、即时无副作用状态探测，以及一键「初始化 Vault」。
+
+- **按项目自动隔离**：带项目上下文时自动归档至独立命名空间，多本小说同名章节与设定互不覆盖；独立文章则回落至 `WritingStudio/{正文,沉淀,设定,评审}`。
+- **工程级写入保障**：YAML Frontmatter 自动转义冒号、井号、引号、换行与保留词；全链路校验 Vault 与源项目路径及符号链接逃逸；采用随机后缀临时文件原子写入，避免 Obsidian 实时索引读到半截文件。
+
+```text
+<Obsidian Vault>/
+├── .obsidian/
+└── WritingStudio/
+    └── <项目名>/
+        ├── 正文/   第001章-标题.md
+        ├── 沉淀/   第001章-沉淀.md
+        ├── 设定/   文风.md / 世界观.md ...
+        └── 评审/   第001章-评分.md
+```
+
+---
+
+## 快速开始
+
+### 环境要求
+- **Node.js**：`>= 23.0.0`（主服务零运行时 npm 依赖，无需 `npm install`）
+- **Python**（可选，用于 `webnovel-writer` 桥接与 Python 测试）：`>= 3.10`，Windows 首次使用前执行 `./setup-python.ps1` 安装锁定依赖。
+
+### 启动服务
+
+<table>
+<tr>
+<th>Windows</th>
+<th>Linux / WSL</th>
+</tr>
+<tr>
+<td>
+
+```bat
+writing-studio.cmd start
+:: 或直接运行
+npm start
+```
+
+</td>
+<td>
+
+```bash
+./writing-studio start
+# 或直接运行
+npm start
+```
+
+</td>
+</tr>
+</table>
+
+启动后在浏览器打开：<http://127.0.0.1:8664>
+
+> **运维命令（Windows）**：`writing-studio.cmd status` · `restart` · `stop` · `logs`
+> **自定义监听**：可通过项目 `.env` 或环境变量 `WRITING_STUDIO_HOST`、`WRITING_STUDIO_PORT` 覆盖默认地址与端口。
+
+### 本机配置与安全
+- 模型配置与 API Key 仅保存于本机 `~/.hermes/writing-studio/config.json`，服务端会自动收紧文件访问权限（仅当前用户与系统可读），绝不回传明文密钥。
+- 服务默认仅绑定回环地址 `127.0.0.1`，并启用 Origin/Host 校验、反嵌套响应头与内容安全策略（CSP）。
 
 ---
 
 ## 目录结构
 
-| 路径 | 说明 |
+| 模块 / 目录 | 职责说明 |
 |---|---|
-| `server.mjs` / `server-security.mjs` | 本地 HTTP 服务、路由、Origin/Host 与路径安全边界 |
+| `server.mjs` / `server-security.mjs` | 本地 HTTP 服务、全量 API 路由、Origin/Host 与静态文件安全边界 |
 | `lib.mjs` / `project-ownership.mjs` / `history-store.mjs` / `writing-scoring.mjs` | 核心写作工具库、项目路径归属与安全校验、历史任务存储、篇幅/续写/评分纯函数 |
-| `llm-client.mjs` / `openai-stream.mjs` | 模型配置池、主备轮询、OpenAI 兼容流式客户端与 Hermes CLI 兜底 |
-| `novel-pipeline.mjs` / `novel-pipeline-runner.mjs` / `novel-pipeline-jobs.mjs` | 七阶段小说流水线、自动编排与持久化任务控制 |
-| `novel-quality-verification.mjs` / `novel-prose-quality.mjs` / `novel-scene-acceptance.mjs` | 语义复审、独立读者盲读、局部场景返修、节奏检测与逐场验收 |
-| `novel-character-state.mjs` / `novel-chapter-context.mjs` / `novel-memory-retrieval.mjs` | 角色知情与世界状态账本、本章上下文清单、本地记忆检索 |
-| `novel-skill-adapters.mjs` / `novel-skill-adapters/` | 13 份 API-safe 写作、审查、返修与沉淀技能规则适配器 |
-| `obsidian-sync.mjs` | Obsidian Vault 项目隔离同步、YAML 转义与原子写入模块 |
-| `novel-writing-benchmark.mjs` / `novel-sequential-check.mjs` / `scripts/` / `evals/` | 样章匿名 A/B 基准测试与隔离连续三章诊断工具 |
-| `public/` | 原生 HTML/CSS/ESM 前端工作台（无前端构建步骤） |
-| `webnovel-writer/` | 内嵌长篇网文插件、Python 脚本与 React + Vite 可视化看板 |
-| `test/` | Node 自动化测试套件（106 个测试文件） |
-| `docs/` / `openspec/` | 设计说明、验证边界文档与 OpenSpec 规格 |
+| `llm-client.mjs` / `openai-stream.mjs` | 多模型配置池、主备故障转移、`/models` 自动发现与完整性校验 SSE 流式客户端 |
+| `novel-pipeline.mjs` / `novel-pipeline-runner.mjs` / `novel-pipeline-jobs.mjs` | 七阶段小说流水线、自动编排、断点恢复与持久化任务控制 |
+| `novel-quality-verification.mjs` / `novel-prose-quality.mjs` / `novel-scene-acceptance.mjs` | 并发语义终审与读者盲读、关联引文定位、局部场景返修、节奏检测与逐场验收 |
+| `novel-character-state.mjs` / `novel-chapter-context.mjs` / `novel-memory-retrieval.mjs` | 世界状态与角色知情账本、本章上下文清单、项目本地历史记忆检索 |
+| `novel-skill-adapters.mjs` / `novel-skill-adapters/` | 13 份 API-safe 写作、审查、返修与沉淀核心规则适配器 |
+| `obsidian-sync.mjs` | Obsidian Vault 项目隔离同步、YAML 安全转义与原子写入层 |
+| `novel-writing-benchmark.mjs` / `novel-sequential-check.mjs` / `scripts/` / `evals/` | 原创中文样章匿名 A/B 评测与隔离连续三章诊断工具 |
+| `public/` | 原生前端工作台（含 `obsidian-ui.mjs`、`novel-execution-state.mjs`、`particle-background.mjs`） |
+| `webnovel-writer/` | 内嵌长篇网文插件、Python 工具链与 React 19 + Vite + ECharts 可视化看板 |
+| `test/` | Node 自动化测试套件（106 个测试文件，834 项用例） |
+| `docs/` / `openspec/` | 架构说明、验证边界文档与 OpenSpec 变更规格 |
 
 ---
 
 ## 测试与评测
 
-```bat
-:: 运行全量 Node 回归测试
+```bash
+# 运行全量 Node 回归测试（834 项用例，零外部依赖）
 npm test
 
-:: 查看样章对照基准计划（不调用模型；显式 --live 才调用当前配置模型）
+# 查看样章对照基准计划（不调用模型；显式追加 --live 才调用当前配置的模型）
 npm run benchmark:novel -- --dry-run
 
-:: 查看连续性回归基准计划
+# 查看连续性回归 A/B 基准计划
 node scripts/novel-writing-benchmark.mjs --dry-run --suite continuity
 
-:: 查看隔离连续三章验证计划
+# 查看隔离连续三章验证计划
 node scripts/novel-sequential-check.mjs --dry-run
 ```
 
 ---
 
-## 相关文档
+## 专题文档
 
-- [状态变化账本说明](docs/novel-state-ledger.md)
-- [角色知情边界说明](docs/character-knowledge-state.md)
-- [本章上下文清单说明](docs/novel-chapter-context.md)
-- [去重与人物表达复审说明](docs/novel-editorial-evidence.md)
-- [样章基准测试说明](docs/novel-writing-benchmark.md)
-- [连续章节验证说明](docs/novel-sequential-check.md)
-- [小说接口与传输说明](docs/novel-api-transport.md)
-- [人工盲读验收标准](docs/novel-human-acceptance.md)
+| 文档 | 内容 |
+|---|---|
+| [状态变化账本](docs/novel-state-ledger.md) | 世界状态与角色知情分开建账、章节溯源与替代关系 |
+| [角色知情边界](docs/character-knowledge-state.md) | 跨章知情边界校验、证据要求与历史兼容规则 |
+| [本章上下文清单](docs/novel-chapter-context.md) | 写章/审查/返修载入来源索引与预算边界 |
+| [去重与人物表达复审](docs/novel-editorial-evidence.md) | 关联引文对照、局部返修窗口与角色声音校验 |
+| [样章基准测试](docs/novel-writing-benchmark.md) | 原创中文样章对照方案、匿名人工盲评与测量边界 |
+| [连续章节验证](docs/novel-sequential-check.md) | 隔离三章实跑诊断流程、预算限制与断点恢复 |
+| [小说接口与流式传输](docs/novel-api-transport.md) | SSE 完整性校验、连接测试、超时行为与 524 诊断 |
+| [人工盲读验收标准](docs/novel-human-acceptance.md) | 五维评分表、五项必查硬项与跨章专项核对规范 |
