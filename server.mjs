@@ -34,6 +34,7 @@ import {
   retainNovelPipelineStageResult,
   startNovelPipelineStage,
   updateNovelPipelineChapterSaveRoot,
+  updateNovelPipelineRhythmProfile,
   validateNovelPipelineChapterSaveRoot,
   updateNovelPipelineSerialBatch
 } from './novel-pipeline.mjs';
@@ -369,9 +370,16 @@ async function executePersistedNovelPipelineReverification(pipeline, pipelineOwn
     const boundSourceContext = snapshot.sourceContextProjectIdentity === pipelineOwner.projectIdentity
       ? snapshot.sourceText
       : '';
+    const chapterNumber = pipeline.chapterNumber || snapshot.chapterNumber || 1;
+    const structureContext = typeof inspectNovelProjectStructure === 'function'
+      ? inspectNovelProjectStructure(pipelineOwner.projectPath, chapterNumber)?.context || ''
+      : '';
+    const stageSourceText = typeof composeProjectSourceText === 'function'
+      ? composeProjectSourceText(structureContext, boundSourceContext)
+      : boundSourceContext;
     const result = await reverifyNovelPipelineRevision(pipeline, {
       readerReview: true,
-      sourceText: boundSourceContext,
+      sourceText: stageSourceText,
       modelCall: prompt => {
         requireNovelProjectOwner(pipelineOwner.projectPath, pipelineOwner.projectId);
         return callConfiguredApis(config, prompt, null, {
@@ -859,6 +867,14 @@ const server = http.createServer(async (req, res) => {
         return send(res, 200, { pipeline: confirmedPipeline });
       }
       if (req.method === 'POST' && pipelineAction === 'reverify') {
+        const body = await readJson(req);
+        if (Object.hasOwn(body, 'rhythmProfile') && String(body.rhythmProfile || '').trim()) {
+          if (pipelineJobs.isRunning(pipeline.id)) return send(res, 409, { error: '当前流水线仍在执行，请稍后重试', code: 'NOVEL_PIPELINE_BUSY' });
+          pipeline = pipelineStore.read(pipelineId);
+          if (!novelPipelineMatchesProjectPath(pipeline, owner.projectPath, owner.projectId)) return send(res, 404, { error: '小说流水线不属于当前项目' });
+          pipeline = updateNovelPipelineRhythmProfile(pipeline, body.rhythmProfile);
+          pipelineStore.write(pipeline);
+        }
         return sendPipelineOutcome(
           res,
           await executeExclusiveNovelPipelineReverification(pipeline, owner)
@@ -866,11 +882,18 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'POST' && pipelineAction === 'retry') {
         const body = await readJson(req);
-        if (Object.hasOwn(body, 'chapterSaveRoot')) {
+        const hasSaveRootOverride = Object.hasOwn(body, 'chapterSaveRoot');
+        const hasRhythmOverride = Object.hasOwn(body, 'rhythmProfile') && String(body.rhythmProfile || '').trim();
+        if (hasSaveRootOverride || hasRhythmOverride) {
           if (pipelineJobs.isRunning(pipeline.id)) return send(res, 409, { error: '当前流水线仍在执行，请稍后重试', code: 'NOVEL_PIPELINE_BUSY' });
           pipeline = pipelineStore.read(pipelineId);
           if (!novelPipelineMatchesProjectPath(pipeline, owner.projectPath, owner.projectId)) return send(res, 404, { error: '小说流水线不属于当前项目' });
-          pipeline = updateNovelPipelineChapterSaveRoot(pipeline, body.chapterSaveRoot, { defaultChapterDir: chapterDir });
+          if (hasSaveRootOverride) {
+            pipeline = updateNovelPipelineChapterSaveRoot(pipeline, body.chapterSaveRoot, { defaultChapterDir: chapterDir });
+          }
+          if (hasRhythmOverride) {
+            pipeline = updateNovelPipelineRhythmProfile(pipeline, body.rhythmProfile);
+          }
           pipelineStore.write(pipeline);
         }
         const retryOutcome = pipeline.executionMode === 'automatic'

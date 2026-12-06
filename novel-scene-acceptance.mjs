@@ -30,10 +30,27 @@ export function buildNovelSceneOutlineContract(chapter = 1) {
   ].join('\n');
 }
 
+function locateSceneEvidence(prose = '', evidence = '') {
+  if (typeof prose !== 'string' || typeof evidence !== 'string') return '';
+  const quote = evidence.trim();
+  if (!quote) return '';
+  if (prose.includes(quote)) return quote;
+  if (!quote.includes('\n')) return '';
+  const pattern = quote.split(/\r?\n/u)
+    .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+    .join('\\r?\\n');
+  return prose.match(new RegExp(pattern, 'u'))?.[0] || '';
+}
+
 export function parseNovelScenePlan(outlineText = '', chapter = 1) {
   const invalid = problems => ({ valid: false, problems, scenes: [], summary: '' });
   if (typeof outlineText !== 'string') return invalid(['场景章纲必须是单个合法 JSON 对象']);
   let candidate = outlineText.trim().replace(/^\uFEFF/u, '');
+  if (candidate.startsWith('<think>')) {
+    const reasoning = candidate.match(/^<think>[\s\S]*?<\/think>\s*([\s\S]+)$/iu);
+    if (!reasoning) return invalid(['场景章纲必须是单个合法 JSON 对象']);
+    candidate = reasoning[1].trim();
+  }
   const fence = candidate.match(/^```(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n```$/iu);
   if (fence) candidate = fence[1].trim();
   let parsed;
@@ -72,13 +89,16 @@ export function validateNovelSceneResults(rawResults, scenes, prose = '') {
     if (!isObject(entry) || !sceneIds.has(entry.id)) { problems.push('场景验收包含未知场景编号'); continue; }
     if (resultsById.has(entry.id)) { problems.push(`${entry.id} 场景验收重复`); continue; }
     if (!RESULT_STATES.has(entry.status)) problems.push(`${entry.id} status 必须为 fulfilled、partial 或 missing`);
+    const locatedEvidence = typeof entry.evidence === 'string' && entry.evidence.trim()
+      ? locateSceneEvidence(prose, entry.evidence)
+      : '';
     if (!boundedText(entry.evidence, 2000, entry.status !== 'missing')) problems.push(`${entry.id} evidence 必须为字符串，非缺失场景须有证据，且不超过 2000 字`);
-    else if (entry.evidence.trim() && (typeof prose !== 'string' || !prose.includes(entry.evidence.trim()))) problems.push(`${entry.id} evidence 必须逐字出现在正文中`);
+    else if (entry.evidence.trim() && !locatedEvidence) problems.push(`${entry.id} evidence 必须逐字出现在正文中`);
     if (!boundedText(entry.change, 1000, entry.status === 'fulfilled')) problems.push(`${entry.id} change 必须为字符串，已落实场景须说明实际变化，且不超过 1000 字`);
     if (!boundedText(entry.remainingProblem, 1000, entry.status !== 'fulfilled')) problems.push(`${entry.id} remainingProblem 必须为字符串，未完全落实场景须说明缺失内容，且不超过 1000 字`);
     resultsById.set(entry.id, {
       id: entry.id, status: entry.status,
-      evidence: typeof entry.evidence === 'string' ? entry.evidence.trim() : '',
+      evidence: locatedEvidence || (typeof entry.evidence === 'string' ? entry.evidence.trim() : ''),
       change: typeof entry.change === 'string' ? entry.change.trim() : '',
       remainingProblem: typeof entry.remainingProblem === 'string' ? entry.remainingProblem.trim() : ''
     });

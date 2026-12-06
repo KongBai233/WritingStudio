@@ -217,6 +217,9 @@ export function parseNovelRevisionVerification(output = '', options = {}) {
   });
 
   let verifierIndex = Math.max(0, ...ledger.map(issue => /^V\d+$/.test(issue.id) ? Number(issue.id.slice(1)) : 0));
+  const acceptedNewIssuesByEvidence = new Map();
+  const isPlaceholderFix = (fix = '') => /^(?:同上|见上|同前|略同)(?:一处|所述)?[。！!.、，,\s]*$/u.test(cleanText(fix));
+  const normalizedRelatedKey = (related = []) => [...new Set((related || []).map(collapseWhitespace).filter(Boolean))].sort().join('\u0000');
   for (const [index, candidate] of parsed.newIssues.entries()) {
     if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
       problems.push(`newIssues[${index}] 必须是对象`);
@@ -231,9 +234,35 @@ export function parseNovelRevisionVerification(output = '', options = {}) {
     if (typeof candidate.fix !== 'string' || !candidate.fix.trim()) problems.push(`newIssues[${index}].fix 必须是非空字符串`);
     problems.push(...validateNovelRelatedEvidence({ ...candidate, evidence }, options.revisionText));
     if (problems.length) continue;
-    verifierIndex += 1;
     const relatedEvidence = canonicalizeRelatedEvidence(candidate.relatedEvidence, options.revisionText);
-    issues.push(normalizedIssue({ ...candidate, evidence, ...(relatedEvidence ? { relatedEvidence } : {}) }, `V${String(verifierIndex).padStart(3, '0')}`));
+    const evidenceKey = comparableProse(evidence);
+    const existing = acceptedNewIssuesByEvidence.get(evidenceKey);
+    const sameRelated = existing && normalizedRelatedKey(existing.relatedEvidence) === normalizedRelatedKey(relatedEvidence);
+    if (existing && (sameRelated || isPlaceholderFix(candidate.fix))) {
+      if (candidate.severity === 'major') existing.severity = 'major';
+      const candidateFix = cleanText(candidate.fix);
+      if (isPlaceholderFix(existing.fix) && !isPlaceholderFix(candidateFix)) existing.fix = candidateFix;
+      else if (!isPlaceholderFix(candidateFix) && candidateFix.length > existing.fix.length && candidateFix !== existing.fix) {
+        existing.fix = `${existing.fix}；${candidateFix}`;
+      }
+      if (Array.isArray(relatedEvidence) && relatedEvidence.length) {
+        const merged = [...(existing.relatedEvidence || [])];
+        const seen = new Set([collapseWhitespace(existing.evidence), ...merged.map(collapseWhitespace)]);
+        for (const quote of relatedEvidence) {
+          const key = collapseWhitespace(quote);
+          if (merged.length < 3 && key && !seen.has(key)) {
+            merged.push(quote);
+            seen.add(key);
+          }
+        }
+        existing.relatedEvidence = merged;
+      }
+      continue;
+    }
+    verifierIndex += 1;
+    const created = normalizedIssue({ ...candidate, evidence, ...(relatedEvidence ? { relatedEvidence } : {}) }, `V${String(verifierIndex).padStart(3, '0')}`);
+    issues.push(created);
+    if (evidenceKey && !acceptedNewIssuesByEvidence.has(evidenceKey)) acceptedNewIssuesByEvidence.set(evidenceKey, created);
   }
   if (problems.length) return invalidVerification(problems, attempts, 'verification_invalid', ledger);
 

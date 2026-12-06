@@ -1043,7 +1043,10 @@ function renderNovelExecutionRouter() {
   else if (selectedNovelEngine === 'automatic') {
     if (realNovelPipelineBusy || currentNovelPipeline?.status === 'running') actionText = '自动技能链执行中';
     else if (currentNovelPipeline?.status === 'failed') actionText = '重试失败阶段';
-    else if (currentNovelPipeline?.status === 'blocked') actionText = '检查冲突并重试';
+    else if (currentNovelPipeline?.status === 'blocked') {
+      const rhythmNeedsWork = currentNovelPipeline.stages?.revision?.publicationAssessment?.reasonCodes?.includes('rhythm_fragmentation');
+      actionText = rhythmNeedsWork ? '重试节奏返修' : '检查冲突并重试';
+    }
     else if (currentNovelPipeline?.status === 'stopped') actionText = '继续自动技能链';
   }
   action.textContent = actionText;
@@ -2240,8 +2243,9 @@ function renderRealNovelPipeline() {
     const rhythmNeedsWork = publicationAssessment?.reasonCodes?.includes('rhythm_fragmentation');
     action.textContent = rhythmNeedsWork ? '重试节奏返修' : '检查冲突并重试';
     const issues = pipeline.blockingIssues?.join('；') || '检测到需要人工处理的硬冲突';
+    const hasRhythmIssueText = issues.includes('叙述节奏未达标');
     status.textContent = rhythmNeedsWork
-      ? `本章待修：叙述节奏未达标，正文已保留，未进入下一章。${issues}`
+      ? (hasRhythmIssueText ? `本章待修：${issues}` : `本章待修：叙述节奏未达标，正文已保留，未进入下一章。${issues}`)
       : `${stageLabels[pipeline.currentStage || pipeline.nextStage] || '当前'}阶段已阻塞：${issues}`;
   } else if (pipeline.status === 'stopped') {
     action.textContent = '继续自动技能链';
@@ -2303,9 +2307,13 @@ async function createRealNovelPipeline() {
     renderRealNovelPipeline();
     scheduleRealNovelPipelineRefresh();
     try {
+      const retryRhythmProfile = $('rhythmProfile')?.value || '';
       const data = await requestRealNovelPipeline(`/api/novel-pipelines/${encodeURIComponent(currentNovelPipeline.id)}/retry`, {
         method: 'POST',
-        body: JSON.stringify({ chapterSaveRoot: $('chapterSaveRoot')?.value || '' })
+        body: JSON.stringify({
+          chapterSaveRoot: $('chapterSaveRoot')?.value || '',
+          ...(retryRhythmProfile ? { rhythmProfile: retryRhythmProfile } : {})
+        })
       });
       accepted = Boolean(data.accepted || data.running);
       if (accepted) {
@@ -2498,7 +2506,10 @@ function restoreNovelPipelineInputs(pipeline = {}) {
   }
   if ($('chapterLength') && pipeline.targetLength) $('chapterLength').value = String(pipeline.targetLength);
   if ($('targetLength') && pipeline.targetLength) $('targetLength').value = String(pipeline.targetLength);
-  if ($('rhythmProfile')) $('rhythmProfile').value = snapshot.rhythmProfile || 'connected';
+  if ($('rhythmProfile')) {
+    $('rhythmProfile').value = pipeline.rhythmProfile || snapshot.rhythmProfile || 'connected';
+    syncCustomSelect($('rhythmProfile'));
+  }
   if ($('chapterSaveRoot')) {
     $('chapterSaveRoot').value = pipeline.chapterSaveRoot || snapshot.chapterSaveRoot || pipeline.projectPath || '';
   }
@@ -2516,7 +2527,10 @@ function restoreNovelPipelineSaveInputs(pipeline = {}) {
   }
   if ($('chapterLength') && pipeline.targetLength) $('chapterLength').value = String(pipeline.targetLength);
   if ($('targetLength') && pipeline.targetLength) $('targetLength').value = String(pipeline.targetLength);
-  if ($('rhythmProfile')) $('rhythmProfile').value = snapshot.rhythmProfile || 'connected';
+  if ($('rhythmProfile')) {
+    $('rhythmProfile').value = pipeline.rhythmProfile || snapshot.rhythmProfile || 'connected';
+    syncCustomSelect($('rhythmProfile'));
+  }
   if ($('chapterSaveRoot')) {
     $('chapterSaveRoot').value = pipeline.chapterSaveRoot || snapshot.chapterSaveRoot || pipeline.projectPath || '';
   }
@@ -2690,7 +2704,7 @@ function closeCustomSelects(except = null) {
 }
 
 function syncCustomSelect(select) {
-  select._customSelectSync?.();
+  select?._customSelectSync?.();
 }
 
 function setCustomSelectLayerState(control, open) {
@@ -4703,9 +4717,13 @@ async function reverifyCurrentNovelQuality() {
   if (button) button.disabled = true;
   try {
     setStatus('正在重新进行语义复审，不会改写正文...', '');
+    const reverifyRhythmProfile = $('rhythmProfile')?.value || '';
     const data = await requestRealNovelPipeline(
       `/api/novel-pipelines/${encodeURIComponent(currentNovelPipeline.id)}/reverify`,
-      { method: 'POST' }
+      {
+        method: 'POST',
+        ...(reverifyRhythmProfile ? { body: JSON.stringify({ rhythmProfile: reverifyRhythmProfile }) } : {})
+      }
     );
     if (String(data.pipeline?.stages?.revision?.output || '') !== originalProse) {
       throw new Error('重新复审返回的正文与已保存返修稿不一致');
@@ -4714,7 +4732,13 @@ async function reverifyCurrentNovelQuality() {
     lastRunResult = { ...(lastRunResult || {}), pipeline: data.pipeline, publicationAssessment };
     renderNovelPublicationAssessment(publicationAssessment);
     updateChapterSaveDock(lastRunResult);
-    setStatus(`语义复审完成：${novelPublicationStatusLabels[publicationAssessment?.status] || '尚未评估'}`, 'ok');
+    const statusLabel = novelPublicationStatusLabels[publicationAssessment?.status] || '尚未评估';
+    setStatus(
+      data.pipeline?.status === 'pending' && data.pipeline?.nextStage === 'settle'
+        ? `语义复审完成：${statusLabel}；阻塞已解除，可点击「继续自动技能链」完成沉淀`
+        : `语义复审完成：${statusLabel}`,
+      'ok'
+    );
     return data.pipeline;
   } catch (error) {
     setStatus(error.message, 'error');
@@ -5050,7 +5074,10 @@ function captureSerialExecutionContext() {
 }
 function applySerialExecutionContext(context = {}) {
   for (const id of serialExecutionContextFields) {
-    if ($(id) && context[id] != null) $(id).value = String(context[id]);
+    if ($(id) && context[id] != null) {
+      $(id).value = String(context[id]);
+      if ($(id).tagName === 'SELECT') syncCustomSelect($(id));
+    }
   }
 }
 function restorePendingSerialResult() {

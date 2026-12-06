@@ -359,8 +359,32 @@ export function buildNovelPipelineStagePrompt(pipeline = {}, options = {}) {
   const memoryBlock = memoryContext?.promptBlock || '';
   const previousRevision = stage === 'revision' && hasCurrentNovelPipelineStageArtifactProvenance(pipeline, 'revision')
     ? pipeline.stages.revision : null;
+  const previousUnresolvedIssues = (previousRevision?.publicationAssessment?.issues || [])
+    .filter(issue => issue?.status !== 'resolved');
+  const previousIncompleteScenes = (previousRevision?.publicationAssessment?.sceneAssessment?.results || [])
+    .filter(scene => scene?.status && scene.status !== 'fulfilled');
+  const previousRhythmFindings = previousRevision?.publicationAssessment?.rhythm?.passes === false
+    ? (previousRevision.publicationAssessment.rhythm.findings || []) : [];
   const retryBlock = previousRevision?.output
-    ? `# 上轮返修正文与问题账本\n在上轮正文基础上修复，保留已完成的有效修改。问题必须逐条处理，不得忽略或重编号。\n${previousRevision.output}\n${JSON.stringify(previousRevision.publicationAssessment?.issues || [])}${previousRevision.publicationAssessment?.sceneAssessment ? `\n# 上轮场景验收\n${JSON.stringify(previousRevision.publicationAssessment.sceneAssessment)}` : ''}` : '';
+    ? [
+      '# 上轮返修待修复重点（必须优先逐条落实）',
+      '在上轮正文基础上修复，保留已完成的有效修改。以下待修项、未落实场景与节奏问题必须逐条处理，不得忽略或重编号。',
+      previousIncompleteScenes.length
+        ? `## 未完全落实的场景\n${previousIncompleteScenes.map(scene => `- ${scene.id}（${scene.status}）：${scene.remainingProblem || '请按章纲补足动作、选择与明确结果'}`).join('\n')}`
+        : '',
+      previousRhythmFindings.length
+        ? `## 叙述节奏待修问题\n${previousRhythmFindings.map(finding => `- 第${finding.line || '?'}行：${finding.message}`).join('\n')}`
+        : '',
+      previousUnresolvedIssues.length
+        ? `## 尚未解决的问题\n${previousUnresolvedIssues.map(issue => `- ${issue.id}（${issue.severity}/${issue.category}）：${issue.remainingProblem || issue.fix || ''}｜证据：${issue.revisedEvidence || issue.evidence || ''}`).join('\n')}`
+        : '',
+      '# 上轮返修正文与完整账本',
+      previousRevision.output,
+      JSON.stringify(previousRevision.publicationAssessment?.issues || []),
+      previousRevision.publicationAssessment?.sceneAssessment
+        ? `# 上轮场景验收\n${JSON.stringify(previousRevision.publicationAssessment.sceneAssessment)}`
+        : ''
+    ].filter(Boolean).join('\n') : '';
   const sourceText = [baseSourceText, memoryBlock, retryBlock].filter(Boolean).join('\n\n');
   const artifactText = artifacts.length
     ? artifacts.map(item => `### 已确认/已完成${item.label}产物\n${item.output}`).join('\n\n')
@@ -382,14 +406,16 @@ export function buildNovelPipelineStagePrompt(pipeline = {}, options = {}) {
   const qualityBlock = draftQuality
     ? `\n\n# 初稿确定性扫描\n硬阻断：${draftQuality.blockingCount}\n高风险模板：${draftQuality.highRiskHitsPer1000}/千字\n请把证据转成 issues，不要声称执行了扫描工具。`
     : '';
-  const revisionLength = stage === 'revision' ? novelTargetStatus(pipeline.stages?.draft?.output, pipeline.targetLength) : null;
+  const revisionBaseText = previousRevision?.output || pipeline.stages?.draft?.output;
+  const revisionBaseLabel = previousRevision?.output ? '上轮返修稿' : '初稿';
+  const revisionLength = stage === 'revision' ? novelTargetStatus(revisionBaseText, pipeline.targetLength) : null;
   const revisionLengthBlock = revisionLength?.target > 0
     ? `\n\n# 本次返修的篇幅要求\n你改写的最终正文必须落在 ${revisionLength.minimum}—${revisionLength.maximum} 字符之间，目标 ${revisionLength.target} 字符。`
       + (revisionLength.characters < revisionLength.minimum
-        ? `初稿只有 ${revisionLength.characters} 字符，低于下限 ${revisionLength.minimum - revisionLength.characters} 字符：删掉的内容必须在保留的既有场景里补上同样有功能的判断依据、选择代价或可见后果，不能让正文比初稿更短。`
+        ? `${revisionBaseLabel}只有 ${revisionLength.characters} 字符，低于下限 ${revisionLength.minimum - revisionLength.characters} 字符：删掉的内容必须在保留的既有场景里补上同样有功能的判断依据、选择代价或可见后果，不能让正文比${revisionBaseLabel}更短。`
         : revisionLength.characters > revisionLength.maximum
-          ? `初稿 ${revisionLength.characters} 字符，超出上限 ${revisionLength.characters - revisionLength.maximum} 字符：删到 ${revisionLength.maximum} 字符以内，且不删章末钩子与必要交接。`
-          : `初稿 ${revisionLength.characters} 字符已在区间内：改动后的删减不得超过 ${revisionLength.characters - revisionLength.minimum} 字符，补写不得超过 ${revisionLength.maximum - revisionLength.characters} 字符。`)
+          ? `${revisionBaseLabel} ${revisionLength.characters} 字符，超出上限 ${revisionLength.characters - revisionLength.maximum} 字符：删到 ${revisionLength.maximum} 字符以内，且不删章末钩子与必要交接。`
+          : `${revisionBaseLabel} ${revisionLength.characters} 字符已在区间内：改动后的删减不得超过 ${revisionLength.characters - revisionLength.minimum} 字符，补写不得超过 ${revisionLength.maximum - revisionLength.characters} 字符。`)
     : '';
   const skillInstructions = [
     API_STAGE_PROTOCOLS[stage],
@@ -411,8 +437,8 @@ ${apiBundle.instructions}${styleBlock}
 作品标题：${pipeline.title || snapshot.title || ''}
 当前章节：${pipeline.chapterNumber || snapshot.chapterNumber || '1'}
 目标总字符数：${pipeline.targetLength || snapshot.targetLength || ''}
-叙述节奏档位：${normalizeNovelRhythmProfile(snapshot.rhythmProfile)}
-${buildNovelRhythmInstructions(snapshot.rhythmProfile)}
+叙述节奏档位：${effectiveNovelPipelineRhythmProfile(pipeline)}
+${buildNovelRhythmInstructions(effectiveNovelPipelineRhythmProfile(pipeline))}
 用户要求：${snapshot.brief || ''}
 故事设定：${baseSourceText}
 
@@ -606,8 +632,22 @@ function comparableOutput(text = '') {
   return String(text || '').replace(/\s+/gu, '').trim();
 }
 
+function stripProseCodeFences(output = '') {
+  let text = String(output || '').trim();
+  if (!text) return '';
+  const wrapped = text.match(/^```(?:markdown|md|txt|text)?[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?```[ \t]*$/iu);
+  if (wrapped) return String(wrapped[1] || '').trim();
+  const leading = text.match(/^```(?:markdown|md|txt|text)?[ \t]*\r?\n([\s\S]*)$/iu);
+  if (leading && !leading[1].includes('```')) text = leading[1].trim();
+  const trailing = text.match(/^([\s\S]*?)\r?\n```[ \t]*$/u);
+  if (trailing && !trailing[1].includes('```')) text = trailing[1].trim();
+  if (/^```(?:markdown|md|txt|text)?[ \t]*$/iu.test(text)) return '';
+  return text;
+}
+
 export function validateNovelPipelineStageOutput(stage = '', output = '', pipeline = {}, artifacts = [], priorStates = [], priorLedger = null) {
-  const text = String(output || '').trim();
+  const rawText = String(output || '').trim();
+  const text = ['draft', 'revision'].includes(stage) ? stripProseCodeFences(rawText) : rawText;
   const problems = [];
   let normalizedOutput = text;
   if (!text) problems.push('输出为空');
@@ -864,7 +904,7 @@ export async function verifyNovelRevisionQuality(options = {}) {
 }
 
 async function assessPipelineRevision(pipeline, built, output, modelCall, revisionPasses, previousIssues = [], readerReview = false) {
-  const rhythmProfile = normalizeNovelRhythmProfile(pipeline.inputSnapshot?.rhythmProfile);
+  const rhythmProfile = effectiveNovelPipelineRhythmProfile(pipeline);
   const outline = String(pipeline.stages?.outline?.output || '');
   const draft = String(pipeline.stages?.draft?.output || '');
   const review = String(pipeline.stages?.review?.output || '');
@@ -913,7 +953,7 @@ export async function reverifyNovelPipelineRevision(pipeline = {}, options = {})
   if (!revision) throw new Error('当前流水线没有可复审的最终返修正文');
   const artifacts = eligiblePredecessorArtifacts(pipeline, 'revision');
   assertCompletePredecessorArtifactChain('revision', artifacts);
-  const rhythmProfile = normalizeNovelRhythmProfile(pipeline.inputSnapshot?.rhythmProfile);
+  const rhythmProfile = effectiveNovelPipelineRhythmProfile(pipeline);
   const memoryContext = loadNovelPipelineMemoryContext(pipeline, 'revision', artifacts);
   const allowedText = [
     options.sourceText === undefined ? pipeline.inputSnapshot?.sourceText : options.sourceText,
@@ -1024,7 +1064,7 @@ export async function executeNovelPipelineStage(pipeline = {}, options = {}) {
         built.sourceText,
         built.artifacts.map(item => `${item.label}：\n${item.output}`).join('\n\n')
       ].filter(Boolean).join('\n\n'),
-      skillInstructions: `${built.skillInstructions}\n\n${buildNovelRhythmInstructions(pipeline.inputSnapshot?.rhythmProfile)}`
+      skillInstructions: `${built.skillInstructions}\n\n${buildNovelRhythmInstructions(effectiveNovelPipelineRhythmProfile(pipeline))}`
     };
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const status = novelTargetStatus(output, pipeline.targetLength);
@@ -1079,13 +1119,21 @@ export async function executeNovelPipelineStage(pipeline = {}, options = {}) {
       built.sourceText,
       ...built.artifacts.map(artifact => artifact.output)
     ].filter(Boolean).join('\n\n');
-    const rhythmProfile = normalizeNovelRhythmProfile(pipeline.inputSnapshot?.rhythmProfile);
+    const rhythmProfile = effectiveNovelPipelineRhythmProfile(pipeline);
     if (stage === 'draft') {
       const before = inspectNovelProse(output, { allowedText, rhythmProfile });
       let after = before;
       let repairAttempts = 0;
       if (before.blockingFindings.some(finding => finding.type === 'unapproved-introduction')) {
-        const repairPrompt = buildNovelQualityRepairPrompt({ text: output, report: before, pipeline, styleContext: built.styleContext, skillInstructions: built.skillInstructions, stage: 'draft' });
+        const repairPrompt = buildNovelQualityRepairPrompt({
+          text: output,
+          report: before,
+          pipeline,
+          styleContext: built.styleContext,
+          skillInstructions: built.skillInstructions,
+          stage: 'draft',
+          lengthStatus: novelTargetStatus(output, pipeline.targetLength)
+        });
         try {
           const repaired = String(await options.modelCall(repairPrompt) || '').trim();
           const validation = validateNovelPipelineStageOutput(stage, repaired, pipeline, built.artifacts);
@@ -1535,6 +1583,21 @@ export function validateNovelPipelineChapterSaveRoot(pipeline = {}, options = {}
   });
 }
 
+export function effectiveNovelPipelineRhythmProfile(pipeline = {}) {
+  return normalizeNovelRhythmProfile(pipeline?.rhythmProfile || pipeline?.inputSnapshot?.rhythmProfile);
+}
+
+export function updateNovelPipelineRhythmProfile(pipeline = {}, rhythmProfile = '') {
+  if (['running', 'completed'].includes(pipeline.status)) throw new Error('执行中或已完成的流水线不能修改叙述节奏');
+  const projectPath = String(pipeline.projectPath || pipeline.inputSnapshot?.projectPath || '').trim();
+  if (projectPath) assertCurrentPipelineProjectIdentity(pipeline, projectPath);
+  const next = clone(pipeline);
+  // Rhythm profile override is an operational adjustment; creative inputs and provenance stay intact.
+  next.rhythmProfile = normalizeNovelRhythmProfile(rhythmProfile);
+  next.updatedAt = nowIso();
+  return next;
+}
+
 export function updateNovelPipelineChapterSaveRoot(pipeline = {}, root = '', options = {}) {
   if (['running', 'completed'].includes(pipeline.status)) throw new Error('执行中或已完成的流水线不能修改保存目录');
   assertCurrentPipelineProjectIdentity(pipeline, pipeline.projectPath || pipeline.inputSnapshot?.projectPath || '');
@@ -1762,7 +1825,7 @@ function revisionQualityBlockingIssues(assessment) {
     blockingIssues.push('场景尚未全部落实：正文已保留，请补足缺失的选择与结果后重试返修，暂不进入沉淀或下一章。');
   }
   if (assessment?.reasonCodes?.includes('rhythm_fragmentation')) {
-    blockingIssues.push('叙述节奏未达标：正文已保留，请修复碎句与短段后重试返修，暂不进入结算或下一章。');
+    blockingIssues.push('叙述节奏未达标：正文已保留，请修复碎句与短段后重试返修，暂不进入沉淀或下一章。');
   }
   {
     const issues = assessment?.issues;

@@ -113,13 +113,21 @@ export function inspectNovelRhythm(text = '', options = {}) {
   const shortLimit = profile === 'connected' ? 29 : COMPACT_SENTENCE_LIMIT;
   const paragraphs = [];
   let excludedLineCount = 0;
-  let sentences = [], hasLines = false, markedVerse = false;
+  let sentences = [], hasLines = false, hasDialogue = false, markedVerse = false;
   const finishParagraph = () => {
     if (hasLines) {
       const narrativeCharacters = sentences.reduce((sum, sentence) => sum + sentence.characters, 0);
-      paragraphs.push({ sentences, narrativeCharacters, short: sentences.length > 0 && narrativeCharacters <= shortLimit });
+      // Dialogue-bearing paragraphs carry their weight in spoken utterances; a brief speaker action
+      // inside a dialogue line is still measured as a narrative sentence, but must not turn the
+      // entire dialogue paragraph into a short narrative paragraph or fabricate consecutive short runs.
+      paragraphs.push({
+        sentences,
+        narrativeCharacters,
+        hasDialogue,
+        short: !hasDialogue && sentences.length > 0 && narrativeCharacters <= shortLimit
+      });
     }
-    sentences = []; hasLines = false; markedVerse = false;
+    sentences = []; hasLines = false; hasDialogue = false; markedVerse = false;
   };
   const lines = String(text || '').split(/\r?\n/gu);
   const firstContentLine = lines.findIndex(line => line.trim());
@@ -128,6 +136,7 @@ export function inspectNovelRhythm(text = '', options = {}) {
     if (!line) { finishParagraph(); return; }
     hasLines = true;
     const narrative = narrativeSentences(line, index + 1);
+    if (narrative.hasDialogue) hasDialogue = true;
     const isNamedOpeningHeading = index === firstContentLine
       && /^第\s*[0-9０-９零〇一二三四五六七八九十百千万两]+\s*[章节卷]\s+[^。！？!?，,；;：:“”「」"]{1,40}$/u.test(line);
     const isHeading = isNamedOpeningHeading || /^#{1,6}\s|^第\s*[0-9０-９零〇一二三四五六七八九十百千万两]+\s*[章节卷]$/u.test(line);
@@ -308,7 +317,8 @@ export function buildNovelQualityRepairPrompt({
   pipeline = {},
   styleContext = null,
   skillInstructions = '',
-  stage = 'revision'
+  stage = 'revision',
+  lengthStatus = null
 } = {}) {
   const findings = (report.blockingFindings || []).slice(0, 20).map(formatFinding).join('\n') || '- 无硬阻断项';
   const terms = (report.highRiskTerms || []).slice(0, 12)
@@ -319,16 +329,16 @@ export function buildNovelQualityRepairPrompt({
     .filter(Boolean)
     .join('、') || '无';
   const targetCharacters = Number.parseInt(
-    pipeline.targetLength || pipeline.inputSnapshot?.targetLength,
+    lengthStatus?.target || pipeline.targetLength || pipeline.inputSnapshot?.targetLength,
     10
   );
-  const minimumCharacters = Number.isFinite(targetCharacters) && targetCharacters > 0
+  const minimumCharacters = Number(lengthStatus?.minimum || 0) || (Number.isFinite(targetCharacters) && targetCharacters > 0
     ? Math.ceil(targetCharacters * 0.9)
-    : 0;
-  const maximumCharacters = Number.isFinite(targetCharacters) && targetCharacters > 0
+    : 0);
+  const maximumCharacters = Number(lengthStatus?.maximum || 0) || (Number.isFinite(targetCharacters) && targetCharacters > 0
     ? Math.floor(targetCharacters * 1.2)
-    : 0;
-  const currentCharacters = Number(report.characters || 0);
+    : 0);
+  const currentCharacters = Number(lengthStatus?.characters || 0) || Number(report.characters || 0) || [...String(text || '').trim()].length;
   const lengthRule = minimumCharacters && maximumCharacters
     ? `最终正文必须落在 ${minimumCharacters}—${maximumCharacters} 个字符之间，目标 ${targetCharacters} 个字符。`
       + (currentCharacters > maximumCharacters

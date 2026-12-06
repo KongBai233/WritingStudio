@@ -287,6 +287,8 @@ async function requestWithTimeout(requester, url, requestOptions, timeoutMs = 12
     const response = await requester(url, { ...requestOptions, signal: controller.signal });
     return consumeResponse ? consumeResponse(response, controller.signal) : response;
   })();
+  // Prevent an unhandled rejection if the timeout wins Promise.race and the aborted request rejects on a later tick.
+  operation.catch(() => {});
   try {
     return await Promise.race([operation, timeout]);
   } catch (error) {

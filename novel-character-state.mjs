@@ -65,6 +65,18 @@ export function normalizeNovelStateReferences(data, priorRecords = [], chapter) 
   return problems;
 }
 
+function locateStateEvidence(prose, evidence = '') {
+  const source = String(prose ?? '');
+  const quote = typeof evidence === 'string' ? evidence.trim() : '';
+  if (!quote) return '';
+  if (source.includes(quote)) return quote;
+  if (!quote.includes('\n')) return '';
+  const pattern = quote.split(/\r?\n/u)
+    .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
+    .join('\\r?\\n');
+  return source.match(new RegExp(pattern, 'u'))?.[0] || '';
+}
+
 export function validateNovelCharacterStates(data, prose, chapter = Number(data.chapter)) {
   const problems = [];
   for (const [type, fields] of Object.entries(TYPES)) {
@@ -92,7 +104,11 @@ export function validateNovelCharacterStates(data, prose, chapter = Number(data.
       if (prose !== undefined && type === 'knowledgeStates' && row.status === 'unknown' && !hasDirectIgnoranceEvidence(row.evidence)) {
         problems.push(`${type}[${index}] unknown 缺少直接未知证据；沉默、未追问、动作或未拆信不能证明不知道，请改引明确不知的原文或省略此条，不得凭空改成 known/uncertain`);
       }
-      if (prose !== undefined && !String(prose).includes(row.evidence.trim())) problems.push(`${type}[${index}] evidence 无法在最终正文中定位`);
+      if (prose !== undefined) {
+        const located = locateStateEvidence(prose, row.evidence);
+        if (!located) problems.push(`${type}[${index}] evidence 无法在最终正文中定位`);
+        else row.evidence = located;
+      }
     }
   }
   return problems;
