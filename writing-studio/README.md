@@ -79,7 +79,7 @@ writing-studio.cmd logs
 | 路径 | 说明 |
 |---|---|
 | `server.mjs` / `server-security.mjs` | 本地 HTTP 服务、路由、Origin/Host 与路径安全边界 |
-| `lib.mjs` / `llm-client.mjs` / `openai-stream.mjs` | 核心写作工具库、模型配置与 OpenAI 兼容流式客户端 |
+| `lib.mjs` / `llm-client.mjs` / `writing-scoring.mjs` / `openai-stream.mjs` | 核心写作工具库、模型配置与 OpenAI 兼容流式客户端、篇幅/续写/评审与评分纯函数 |
 | `novel-pipeline.mjs` / `novel-pipeline-runner.mjs` / `novel-pipeline-jobs.mjs` | 七阶段小说流水线、自动编排与持久化任务控制 |
 | `novel-quality-verification.mjs` / `novel-prose-quality.mjs` / `novel-scene-acceptance.mjs` | 语义复审、独立读者盲读、局部场景返修、节奏检测与逐场验收 |
 | `novel-character-state.mjs` / `novel-chapter-context.mjs` / `novel-memory-retrieval.mjs` | 角色知情与世界状态账本、本章上下文清单、本地记忆检索 |

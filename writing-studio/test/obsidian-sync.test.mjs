@@ -387,10 +387,19 @@ test('Obsidian HTTP routes preserve model profiles, validate kind/vault, and iso
   }
 });
 
-test('Settings and serial UI expose Obsidian Vault controls with dark-theme classes and safe status handling', () => {
+test('Settings and serial UI expose Obsidian Vault controls with dark-theme classes and safe status handling', async () => {
   const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const obsidianUi = readFileSync(new URL('../public/obsidian-ui.mjs', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../public/serial-polish.css', import.meta.url), 'utf8');
+  const { describeObsidianStatus, normalizeObsidianLevel } = await import('../public/obsidian-ui.mjs');
+
+  assert.equal(normalizeObsidianLevel('warn'), 'warn');
+  assert.equal(normalizeObsidianLevel('error'), 'error');
+  assert.equal(normalizeObsidianLevel('unknown'), 'ok');
+  assert.equal(describeObsidianStatus({ configured: false }).level, 'warn');
+  assert.equal(describeObsidianStatus({ configured: true, obsidianSyncEnabled: true, exists: true, writable: true, isVault: true, syncDir: '/v/WritingStudio' }).level, 'ok');
+  assert.equal(describeObsidianStatus({ configured: true, obsidianSyncEnabled: true, exists: true, writable: false, vault: '/v' }).level, 'error');
 
   for (const id of [
     'obsidianSettingsCard',
@@ -412,9 +421,11 @@ test('Settings and serial UI expose Obsidian Vault controls with dark-theme clas
 
   assert.doesNotMatch(html, /id="obsidianHistoryPanel"[^>]*style=/, 'Obsidian history panel should not use inline styles');
   assert.doesNotMatch(html, /id="obsidianHistoryList"[^>]*style=/, 'Obsidian history list should not use inline styles');
-  assert.doesNotMatch(app, /border-bottom:1px dashed #ddd/, 'Obsidian history items should use dark-theme CSS classes');
+  assert.doesNotMatch(app, /border-bottom:1px dashed #ddd/, 'app.js should not contain legacy inline Obsidian history styles');
+  assert.doesNotMatch(obsidianUi, /border-bottom:1px dashed #ddd/, 'obsidian-ui.mjs should use dark-theme CSS classes');
   assert.match(app, /if \(el\.type === 'checkbox'\) el\.checked = Boolean\(v\)/, 'applyConfig should restore checkbox state');
-  assert.match(app, /action:\s*'updateObsidian'/, 'settings should persist Obsidian config via updateObsidian');
+  assert.match(app, /createObsidianUiController/, 'app.js should delegate Obsidian UI to public/obsidian-ui.mjs');
+  assert.match(obsidianUi, /action:\s*'updateObsidian'/, 'settings should persist Obsidian config via updateObsidian');
   assert.match(css, /\.obsidianSettingsCard\{/, 'CSS should style the Obsidian settings card');
   assert.match(css, /\.obsidianHistoryPanel\{/, 'CSS should style the Obsidian history panel');
 });
