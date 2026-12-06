@@ -1,35 +1,14 @@
 {
-  "name": "webcuddy-writing",
+  "name": "hermes-writing-studio",
   "version": "0.1.0",
-  "private": true,
+  "type": "module",
+  "description": "Local Web UI for article and novel creation powered by Hermes skills and LLM APIs.",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint",
-    "test": "vitest run",
-    "verify:workflow": "vitest run src/lib/workflow-smoke.test.ts"
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test",
+    "benchmark:novel": "node scripts/novel-writing-benchmark.mjs"
   },
-  "dependencies": {
-    "lucide-react": "^1.17.0",
-    "next": "16.2.7",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "zod": "^4.4.3"
-  },
-  "overrides": {
-    "postcss": "8.5.15"
-  },
-  "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@vitest/ui": "^4.1.8",
-    "eslint": "^9",
-    "eslint-config-next": "16.2.7",
-    "tailwindcss": "^4",
-    "typescript": "^5",
-    "vitest": "^4.1.8"
+  "engines": {
+    "node": ">=23.0.0"
   }
 }

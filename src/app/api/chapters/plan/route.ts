@@ -1,7 +1,0 @@
-import { jsonHandler, readJson } from "@/lib/api";
-import { getWorkspaceStore } from "@/lib/server";
-import { createChapterPlan } from "@/lib/workflows";
-
-export async function POST(request: Request) {
-  return jsonHandler(async () => createChapterPlan(getWorkspaceStore(), await readJson(request)));
-}
