@@ -74,11 +74,12 @@ function locateRevisionEvidence(revisionText = '', evidence = '') {
   if (prose.includes(quote)) return quote;
   if (!quote.includes('\n')) return '';
 
-  // Recover the exact source span when the model uses a different line ending,
-  // while rejecting quotes that delete internal line breaks.
-  const pattern = quote.split(/\r?\n/u)
+  // Recover the exact source span when the model uses a different line ending
+  // or single vs blank-line paragraph break, while rejecting quotes that delete
+  // internal line breaks or alter punctuation.
+  const pattern = quote.split(/(?:\r?\n)+/u)
     .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-    .join('\\r?\\n');
+    .join('(?:[ \\t]*\\r?\\n)+[ \\t]*');
   return prose.match(new RegExp(pattern, 'u'))?.[0] || '';
 }
 
@@ -116,19 +117,29 @@ function collapseWhitespace(value = '') {
   return cleanText(value).replace(/\s+/gu, '');
 }
 
-export function validateNovelRelatedEvidence(issue, prose) {
+export function validateNovelRelatedEvidence(issue, prose, label = '') {
+  const field = label ? `${label}.relatedEvidence` : 'relatedEvidence';
   if (issue?.relatedEvidence === undefined) return [];
   if (!Array.isArray(issue.relatedEvidence) || issue.relatedEvidence.length > 3) {
-    return ['relatedEvidence 必须是最多3条原文引文的数组'];
+    return [`${field} 必须是最多3条原文引文的数组`];
   }
   const seen = new Set([collapseWhitespace(issue.evidence)]);
   const problems = [];
-  for (const quote of issue.relatedEvidence) {
+  for (const [index, quote] of issue.relatedEvidence.entries()) {
     const trimmed = typeof quote === 'string' ? quote.trim() : '';
     const key = collapseWhitespace(trimmed);
-    if (!trimmed || trimmed.length > 500 || !quoteLocatesInProse(prose, trimmed) || seen.has(key)) {
-      problems.push('relatedEvidence 必须是正文中可定位的不同引文，每条1—500字符；用上下文区分重复措辞。引文必须逐字复制正文原句，不能写修复建议里的示例改写，不能改写或拼接，不能与 evidence 重复。');
-    } else seen.add(key);
+    const snippet = trimmed ? trimmed.slice(0, 36) + (trimmed.length > 36 ? '…' : '') : '(空)';
+    if (!trimmed) {
+      problems.push(`${field}[${index}] 不能为空；单点问题请用空数组 []。`);
+    } else if (trimmed.length > 500) {
+      problems.push(`${field}[${index}] 超过500字符上限；请缩短为正文中的连续短原句。`);
+    } else if (seen.has(key)) {
+      problems.push(`${field}[${index}]（「${snippet}」）与 evidence 或其他 relatedEvidence 重复；请改引另一处不同原文，单点问题请改为 []。`);
+    } else if (!quoteLocatesInProse(prose, trimmed)) {
+      problems.push(`${field}[${index}]（「${snippet}」）在正文中找不到逐字匹配；必须逐字复制正文原句（不能写示例改写或拼接），单点问题请改为 []。`);
+    } else {
+      seen.add(key);
+    }
   }
   return problems;
 }
@@ -216,8 +227,17 @@ export function parseNovelRevisionVerification(output = '', options = {}) {
     return { ...issue, status, revisedEvidence, remainingProblem };
   });
 
-  let verifierIndex = Math.max(0, ...ledger.map(issue => /^V\d+$/.test(issue.id) ? Number(issue.id.slice(1)) : 0));
+  let verifierIndex = Math.max(
+    Number.isInteger(options.minVerifierIndex) ? options.minVerifierIndex : 0,
+    ...ledger.map(issue => /^V\d+$/.test(issue.id) ? Number(issue.id.slice(1)) : 0)
+  );
   const acceptedNewIssuesByEvidence = new Map();
+  const openLedgerIssuesByCategoryEvidence = new Map();
+  for (const existingIssue of issues) {
+    if (existingIssue.status === 'resolved') continue;
+    const key = comparableProse(existingIssue.revisedEvidence || existingIssue.evidence);
+    if (key) openLedgerIssuesByCategoryEvidence.set(`${existingIssue.category}\u0000${key}`, existingIssue);
+  }
   const isPlaceholderFix = (fix = '') => /^(?:同上|见上|同前|略同)(?:一处|所述)?[。！!.、，,\s]*$/u.test(cleanText(fix));
   const normalizedRelatedKey = (related = []) => [...new Set((related || []).map(collapseWhitespace).filter(Boolean))].sort().join('\u0000');
   for (const [index, candidate] of parsed.newIssues.entries()) {
@@ -230,19 +250,25 @@ export function parseNovelRevisionVerification(output = '', options = {}) {
     const evidence = typeof candidate.evidence === 'string'
       ? locateRevisionEvidence(options.revisionText, candidate.evidence) : '';
     if (typeof candidate.evidence !== 'string' || !candidate.evidence.trim()) problems.push(`newIssues[${index}].evidence 必须是非空字符串`);
-    else if (!evidence) problems.push(`newIssues[${index}].evidence 必须逐字引用返修正文中的连续原文`);
+    else if (!evidence) {
+      const snippet = candidate.evidence.trim().slice(0, 36) + (candidate.evidence.trim().length > 36 ? '…' : '');
+      problems.push(`newIssues[${index}].evidence（「${snippet}」）必须逐字引用返修正文中的连续原文`);
+    }
     if (typeof candidate.fix !== 'string' || !candidate.fix.trim()) problems.push(`newIssues[${index}].fix 必须是非空字符串`);
-    problems.push(...validateNovelRelatedEvidence({ ...candidate, evidence }, options.revisionText));
+    problems.push(...validateNovelRelatedEvidence({ ...candidate, evidence }, options.revisionText, `newIssues[${index}]`));
     if (problems.length) continue;
     const relatedEvidence = canonicalizeRelatedEvidence(candidate.relatedEvidence, options.revisionText);
     const evidenceKey = comparableProse(evidence);
-    const existing = acceptedNewIssuesByEvidence.get(evidenceKey);
+    const ledgerDuplicate = evidenceKey
+      ? openLedgerIssuesByCategoryEvidence.get(`${candidate.category}\u0000${evidenceKey}`)
+      : null;
+    const existing = ledgerDuplicate || acceptedNewIssuesByEvidence.get(evidenceKey);
     const sameRelated = existing && normalizedRelatedKey(existing.relatedEvidence) === normalizedRelatedKey(relatedEvidence);
-    if (existing && (sameRelated || isPlaceholderFix(candidate.fix))) {
+    if (existing && (ledgerDuplicate || sameRelated || isPlaceholderFix(candidate.fix))) {
       if (candidate.severity === 'major') existing.severity = 'major';
       const candidateFix = cleanText(candidate.fix);
       if (isPlaceholderFix(existing.fix) && !isPlaceholderFix(candidateFix)) existing.fix = candidateFix;
-      else if (!isPlaceholderFix(candidateFix) && candidateFix.length > existing.fix.length && candidateFix !== existing.fix) {
+      else if (!isPlaceholderFix(candidateFix) && candidateFix.length > existing.fix.length && !existing.fix.includes(candidateFix)) {
         existing.fix = `${existing.fix}；${candidateFix}`;
       }
       if (Array.isArray(relatedEvidence) && relatedEvidence.length) {
@@ -263,6 +289,7 @@ export function parseNovelRevisionVerification(output = '', options = {}) {
     const created = normalizedIssue({ ...candidate, evidence, ...(relatedEvidence ? { relatedEvidence } : {}) }, `V${String(verifierIndex).padStart(3, '0')}`);
     issues.push(created);
     if (evidenceKey && !acceptedNewIssuesByEvidence.has(evidenceKey)) acceptedNewIssuesByEvidence.set(evidenceKey, created);
+    if (evidenceKey) openLedgerIssuesByCategoryEvidence.set(`${created.category}\u0000${evidenceKey}`, created);
   }
   if (problems.length) return invalidVerification(problems, attempts, 'verification_invalid', ledger);
 
@@ -428,7 +455,7 @@ export function parseNovelReaderReview(output, prose) {
     } else if (!locatedEvidence) {
       problems.push(`issues[${index}].evidence 必须逐字引用正文中的连续原文，不能改写或拼接`);
     }
-    const relatedProblems = validateNovelRelatedEvidence({ ...issue, evidence: locatedEvidence || issue.evidence }, prose);
+    const relatedProblems = validateNovelRelatedEvidence({ ...issue, evidence: locatedEvidence || issue.evidence }, prose, `issues[${index}]`);
     problems.push(...relatedProblems);
     if (!problems.length) {
       const relatedEvidence = canonicalizeRelatedEvidence(issue.relatedEvidence, prose);
@@ -459,9 +486,12 @@ export async function reviewNovelAsReader(prose, modelCall) {
   return { ...parsed, attempts: 2, errorCode: 'reader_review_invalid' };
 }
 
-export function mergeNovelReaderReview(verification, readerReview) {
+export function mergeNovelReaderReview(verification, readerReview, options = {}) {
   const issues = (verification.issues || []).map(issue => ({ ...issue }));
-  let index = Math.max(0, ...issues.map(issue => /^B\d+$/.test(issue.id) ? Number(issue.id.slice(1)) : 0));
+  let index = Math.max(
+    Number.isInteger(options.minReaderIndex) ? options.minReaderIndex : 0,
+    ...issues.map(issue => /^B\d+$/.test(issue.id) ? Number(issue.id.slice(1)) : 0)
+  );
   if (readerReview.valid) for (const finding of readerReview.issues) {
     const existing = issues.find(issue => issue.source === 'reader' && issue.category === finding.category
       && [issue.revisedEvidence, issue.evidence].some(evidence => comparableProse(evidence) === comparableProse(finding.evidence)));
@@ -648,7 +678,7 @@ ${lengthStatus ? `这是局部修改，不是重写：以当前返修稿为底�
 # 返修协议 v6
 ${scenePlan ? '按场景片段修复目标、阻力、人物选择与后果的联系。片段是允许修改的范围，片段外正文只读。只返回 JSON：{"sceneEdits":[{"sceneId":"S001","edits":[{"original":"该片段内唯一出现的连续原文","replacement":"替换文字"}]}]}。只提交必要的精确替换，不要重写未改动的句子或整个片段。original 必须逐字引用（含原标点和换行），同一片段内唯一且各项互不重叠，所有位置以修改前原文为准；删除时 replacement 可为空。每个给定片段恰好返回一次，不需要修改的片段返回 edits:[]；不得混用整个片段的 replacement 格式或返回未知编号。'
     : '只输出完整返修正文，不输出报告、问题编号、代码块或解释。'}
-不得新增章纲外人物、地点、能力和事件。
+不得新增章纲外人物、地点、能力和事件。若上轮为凑字数在章纲之外擅自新增了场景、人物、时间跳跃或后续剧情并引发连续性/人物/因果冲突，必须整段删除这些章纲外越界段落，严禁在错误段落上继续打补丁；删掉后若篇幅低于下限，须在当前章纲既有场景内展开对抗过程、判断依据、选择代价与可见后果，保证全文落在允许字数区间内且不越过本章章末落点。
 审稿修法是建议，须先对照正典、章纲和正文中已成立的规则；修复问题本身，不机械照搬建议。不得为解决一处问题而违背人物已知信息、物件归属或先前约定；保留已经完成的交接与选择，检查改动前后是否仍然衔接。
 对照章纲补齐明确要求的动作与因果前提。例如要求人物递还某物，正文要先有他收到该物的动作，再写实际递还；一句宣布改主意不足以完成交接。删除未获允许却从初稿沿用的出场人物或改变行动条件的临时规则；保留原样指定的台词、字样及章末停点。
 节奏问题按给出的原文位置处理：把同一行动里的感知、判断、选择与后果写成有主次的叙述，保留自然的短对白，勿只换标点凑长句。

@@ -359,16 +359,28 @@ export function buildNovelPipelineStagePrompt(pipeline = {}, options = {}) {
   const memoryBlock = memoryContext?.promptBlock || '';
   const previousRevision = stage === 'revision' && hasCurrentNovelPipelineStageArtifactProvenance(pipeline, 'revision')
     ? pipeline.stages.revision : null;
+  const previousRevisionProse = previousRevision?.output
+    ? stripProseEditorialPreamble(stripProseCodeFences(previousRevision.output))
+    : '';
+  const seenPromptOpen = new Set();
   const previousUnresolvedIssues = (previousRevision?.publicationAssessment?.issues || [])
-    .filter(issue => issue?.status !== 'resolved');
+    .filter(issue => {
+      if (issue?.status === 'resolved') return false;
+      const evKey = String(issue?.evidence || '').replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase();
+      const dedupeKey = evKey ? `${issue.source || ''}\u0000${issue.category || ''}\u0000${evKey}` : '';
+      if (dedupeKey && seenPromptOpen.has(dedupeKey)) return false;
+      if (dedupeKey) seenPromptOpen.add(dedupeKey);
+      return true;
+    });
   const previousIncompleteScenes = (previousRevision?.publicationAssessment?.sceneAssessment?.results || [])
     .filter(scene => scene?.status && scene.status !== 'fulfilled');
   const previousRhythmFindings = previousRevision?.publicationAssessment?.rhythm?.passes === false
     ? (previousRevision.publicationAssessment.rhythm.findings || []) : [];
-  const retryBlock = previousRevision?.output
+  const retryBlock = previousRevisionProse
     ? [
       '# 上轮返修待修复重点（必须优先逐条落实）',
       '在上轮正文基础上修复，保留已完成的有效修改。以下待修项、未落实场景与节奏问题必须逐条处理，不得忽略或重编号。',
+      '若上轮为凑字数在章纲之外擅自新增了场景、人物、时间跳跃或后续剧情并引发连续性/人物/因果冲突，必须整段删除这些章纲外越界内容，严禁在错误段落上继续打补丁；删除后若字数低于下限，须把篇幅补回当前章纲既有场景的对抗过程、判断依据、选择代价与直接后果中，确保全文落在允许字数区间内且停在本章既定章末。',
       previousIncompleteScenes.length
         ? `## 未完全落实的场景\n${previousIncompleteScenes.map(scene => `- ${scene.id}（${scene.status}）：${scene.remainingProblem || '请按章纲补足动作、选择与明确结果'}`).join('\n')}`
         : '',
@@ -378,9 +390,9 @@ export function buildNovelPipelineStagePrompt(pipeline = {}, options = {}) {
       previousUnresolvedIssues.length
         ? `## 尚未解决的问题\n${previousUnresolvedIssues.map(issue => `- ${issue.id}（${issue.severity}/${issue.category}）：${issue.remainingProblem || issue.fix || ''}｜证据：${issue.revisedEvidence || issue.evidence || ''}`).join('\n')}`
         : '',
-      '# 上轮返修正文与完整账本',
-      previousRevision.output,
-      JSON.stringify(previousRevision.publicationAssessment?.issues || []),
+      '# 上轮返修正文与未解决账本',
+      previousRevisionProse,
+      JSON.stringify(previousUnresolvedIssues),
       previousRevision.publicationAssessment?.sceneAssessment
         ? `# 上轮场景验收\n${JSON.stringify(previousRevision.publicationAssessment.sceneAssessment)}`
         : ''
@@ -406,8 +418,8 @@ export function buildNovelPipelineStagePrompt(pipeline = {}, options = {}) {
   const qualityBlock = draftQuality
     ? `\n\n# 初稿确定性扫描\n硬阻断：${draftQuality.blockingCount}\n高风险模板：${draftQuality.highRiskHitsPer1000}/千字\n请把证据转成 issues，不要声称执行了扫描工具。`
     : '';
-  const revisionBaseText = previousRevision?.output || pipeline.stages?.draft?.output;
-  const revisionBaseLabel = previousRevision?.output ? '上轮返修稿' : '初稿';
+  const revisionBaseText = previousRevisionProse || pipeline.stages?.draft?.output;
+  const revisionBaseLabel = previousRevisionProse ? '上轮返修稿' : '初稿';
   const revisionLength = stage === 'revision' ? novelTargetStatus(revisionBaseText, pipeline.targetLength) : null;
   const revisionLengthBlock = revisionLength?.target > 0
     ? `\n\n# 本次返修的篇幅要求\n你改写的最终正文必须落在 ${revisionLength.minimum}—${revisionLength.maximum} 字符之间，目标 ${revisionLength.target} 字符。`
@@ -484,12 +496,12 @@ export function extractPipelineBlockingIssues(output = '') {
 
 const TOOL_TRANSCRIPT_PATTERN = /Allowed Tools\s*:|```(?:bash|shell|powershell|sh)|\$\{CLAUDE_PLUGIN_ROOT\}|Use the Agent tool|Agent\s*\(|review-pipeline|webnovel\.py/iu;
 const SIMULATED_WRITE_PATTERN = /(?:已生成|已写入|已创建|已更新|写回|落库).{0,48}?(?:文件|目录|\.json|\.md|数据库|index\.db)/gu;
-const PROSE_REPORT_PATTERN = /(?:AI味检测报告|审查报告|修改说明|改动说明|总状态：已完成|产生的文件与完成情况)/u;
+const PROSE_REPORT_PATTERN = /(?:AI味检测报告|审查报告|修改说明|改动说明|总状态：已完成|产生的文件与完成情况|以下是针对[^\r\n]{0,40}(?:修改|返修|调整))/u;
 const ENGLISH_PROSE_REPORT_PATTERN = /^[\t ]{0,3}(?:(?:#{1,6}[\t ]+)?(?:revision notes|writing plan|continuation plan|editorial notes)[\t ]*[:：]|(?:we need to|i will) (?:continue|revise|rewrite) (?:the|this) (?:story|chapter|scene)\b)/imu;
 // Models often answer a prose request with a labelled judgement instead of prose.
 // Such a reply leads with the label, so only the opening of the text is checked;
 // a chapter may legitimately contain "结论：" or "【说明】" further down.
-const STRUCTURED_REFUSAL_PATTERN = /^[\t ]{0,3}(?:【\s*(?:分析|判定|依据|结论|理由|说明|限制|约束|规则|修复策略|问题定位|字数与区间核对)\s*】|(?:#{1,6}[\t ]+)?(?:分析|判定|依据|结论|理由|说明|限制|约束|修复策略|问题定位)[\t ]*[:：]|\d+[\t ]*[.、][\t ]*(?:章纲边界限制|当前状态核对|字数与约束冲突|审查问题定位与修复策略))/imu;
+const STRUCTURED_REFUSAL_PATTERN = /^[\t ]{0,3}(?:【\s*(?:分析|判定|依据|结论|理由|说明|限制|约束|规则|修复策略|问题定位|字数与区间核对)\s*】|(?:#{1,6}[\t ]+)?(?:分析|判定|依据|结论|理由|说明|限制|约束|修复策略|问题定位)[\t ]*[:：]|\d+[\t ]*[.、][\t ]*(?:章纲边界限制|当前状态核对|字数与约束冲突|审查问题定位与修复策略|\*{0,2}[RVB]\d{3}))/imu;
 
 function containsStructuredRefusal(text = '') {
   return STRUCTURED_REFUSAL_PATTERN.test(String(text || '').slice(0, 600));
@@ -645,9 +657,37 @@ function stripProseCodeFences(output = '') {
   return text;
 }
 
+function stripProseEditorialPreamble(output = '') {
+  const text = String(output || '').trim();
+  if (!text) return '';
+  // Some models prepend a brief bulleted revision changelog ("以下是针对...主要修复了：1. **V007**...")
+  // followed by an explicit prose delimiter ("**改后的正文：**") before the actual chapter body.
+  // Recover the clean prose body only when an explicit editorial header separates a short preamble
+  // from real story prose; standalone reports without a body delimiter remain rejected.
+  const delimiter = /^[\t ]*(?:\*{1,2}|#{1,6}[\t ]*|【)?(?:改后|修改后|返修后|修正后|最终|完整)(?:的)?(?:完整)?(?:返修)?正文[\t ]*[:：]?[\t ]*(?:\*{1,2}|】)?[\t ]*[:：]?[\t ]*$/imu;
+  const lines = text.split(/\r?\n/u);
+  const scanLimit = Math.min(lines.length, 40);
+  let markerLine = -1;
+  for (let i = 0; i < scanLimit; i += 1) {
+    if (delimiter.test(lines[i])) {
+      markerLine = i;
+      break;
+    }
+  }
+  if (markerLine < 0) return text;
+  const preamble = lines.slice(0, markerLine).join('\n').trim();
+  const body = lines.slice(markerLine + 1).join('\n').trim();
+  if (!body) return text;
+  const looksLikeChangelog = !preamble || /(?:以下是|主要修复|局部修改|本次修改|修改说明|改动说明|问题清单|[RVB]\d{3})/u.test(preamble);
+  if (!looksLikeChangelog) return text;
+  return stripProseCodeFences(body);
+}
+
 export function validateNovelPipelineStageOutput(stage = '', output = '', pipeline = {}, artifacts = [], priorStates = [], priorLedger = null) {
   const rawText = String(output || '').trim();
-  const text = ['draft', 'revision'].includes(stage) ? stripProseCodeFences(rawText) : rawText;
+  const text = ['draft', 'revision'].includes(stage)
+    ? stripProseEditorialPreamble(stripProseCodeFences(rawText))
+    : rawText;
   const problems = [];
   let normalizedOutput = text;
   if (!text) problems.push('输出为空');
@@ -703,7 +743,7 @@ export function validateNovelPipelineStageOutput(stage = '', output = '', pipeli
             && !proseContainsQuote(draft, issue.evidence)) {
             problems.push(`审查 issues[${index}].evidence 必须是初稿中可逐字定位的连续原文`);
           }
-          problems.push(...validateNovelRelatedEvidence(issue, draft));
+          problems.push(...validateNovelRelatedEvidence(issue, draft, `审查 issues[${index}]`));
         });
       }
       if (!problems.length) {
@@ -817,7 +857,7 @@ function buildRevisionVerificationCorrectionPrompt(prompt, output, problems = []
 上次复审未通过 JSON 契约：
 ${problems.map(problem => `- ${problem}`).join('\n')}
 
-请重新做独立复审。每条引文都从对应版本的正文复制一段连续原文，保留原标点和换行，不沿用上次无效引文。引文必须是正文里真实存在的原句，不能写你自己在 fix 里示范的改写文字，不能改写、缩写或拼接。找不到支持结论的证据时，按契约报告未解决或未落实，不判定为通过。不得改写正文，不得解释错误，只输出一个符合契约的 JSON 对象。
+请重新做独立复审。每条引文都从对应版本的正文复制一段连续原文，保留原标点和换行，不沿用上次无效引文。引文必须是正文里真实存在的原句，不能写你自己在 fix 里示范的改写文字，不能改写、缩写或拼接。若某条 newIssues 为单点问题或关联引文难以逐字定位，直接将该条 relatedEvidence 设为空数组 []。找不到支持结论的证据时，按契约报告未解决或未落实，不判定为通过。不得改写正文，不得解释错误，只输出一个符合契约的 JSON 对象。
 
 # 上次无效输出
 ${String(output || '').slice(0, 12_000)}`.trim();
@@ -829,6 +869,9 @@ export async function verifyNovelRevisionQuality(options = {}) {
   const scenePlan = parseNovelScenePlan(options.outline || '', chapter);
   const scenesRequired = scenePlan.valid || Object.hasOwn(parseStrictJsonObject(options.outline || '') || {}, 'scenes')
     || /^\s*(?:```(?:json)?\s*)?\{[\s\S]*"scenes"\s*:/iu.test(options.outline || '');
+  const previousList = Array.isArray(options.previousIssues) ? options.previousIssues : [];
+  const minVerifierIndex = Math.max(0, ...previousList.map(issue => /^V\d+$/.test(issue?.id || '') ? Number(issue.id.slice(1)) : 0));
+  const minReaderIndex = Math.max(0, ...previousList.map(issue => /^B\d+$/.test(issue?.id || '') ? Number(issue.id.slice(1)) : 0));
   let readerPromise;
   const finish = async result => {
     if (scenesRequired && !result.verification.sceneAssessment) {
@@ -838,7 +881,7 @@ export async function verifyNovelRevisionQuality(options = {}) {
     }
     if (options.readerReview) {
       const reader = await (readerPromise || reviewNovelAsReader(options.revision, options.modelCall));
-      result = { ...result, verification: mergeNovelReaderReview(result.verification, reader) };
+      result = { ...result, verification: mergeNovelReaderReview(result.verification, reader, { minReaderIndex }) };
     }
     const revisionFingerprint = novelRevisionFingerprint(options.revision);
     return { ...result, verification: { ...result.verification, issues: result.verification.issues.map(issue =>
@@ -848,9 +891,23 @@ export async function verifyNovelRevisionQuality(options = {}) {
     ) } };
   };
   const issueLedger = normalizeReviewIssueLedger(options.review || '');
-  for (const issue of options.previousIssues || []) {
-    if (/^[VB]\d+$/.test(issue.id) && !issueLedger.some(entry => entry.id === issue.id)) {
-      issueLedger.push({ ...issue, status: 'unresolved', revisedEvidence: '', remainingProblem: '' });
+  const seenOpenCarried = new Map();
+  const comparableEvidenceKey = value => String(value || '').replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase();
+  for (const issue of previousList) {
+    // Only carry open V/B issues forward; already-resolved historical items must not
+    // reopen or bloat the verifier ledger across retries, while ID counters stay monotonic.
+    if (/^[VB]\d+$/.test(issue?.id || '') && issue.status !== 'resolved'
+      && !issueLedger.some(entry => entry.id === issue.id)) {
+      const evKey = comparableEvidenceKey(issue.evidence);
+      const dedupeKey = evKey ? `${issue.source || ''}\u0000${issue.category || ''}\u0000${evKey}` : '';
+      if (dedupeKey && seenOpenCarried.has(dedupeKey)) {
+        const existing = seenOpenCarried.get(dedupeKey);
+        if (issue.severity === 'major') existing.severity = 'major';
+        continue;
+      }
+      const carried = { ...issue, status: 'unresolved', revisedEvidence: '', remainingProblem: '' };
+      issueLedger.push(carried);
+      if (dedupeKey) seenOpenCarried.set(dedupeKey, carried);
     }
   }
   if (scenesRequired && !scenePlan.valid) {
@@ -882,6 +939,7 @@ export async function verifyNovelRevisionQuality(options = {}) {
     attempts: 1,
     chapter,
     issueLedger,
+    minVerifierIndex,
     draftText: options.draft,
     revisionText: options.revision
   });
@@ -896,6 +954,7 @@ export async function verifyNovelRevisionQuality(options = {}) {
       attempts: 2,
       chapter,
       issueLedger,
+      minVerifierIndex,
       draftText: options.draft,
       revisionText: options.revision
     });
@@ -1055,7 +1114,12 @@ export async function executeNovelPipelineStage(pipeline = {}, options = {}) {
   let publicationAssessment = null;
   let continuationInput = null;
 
-  if (stage === 'draft' || stage === 'revision') {
+  // Only draft uses tail-append continuation when the initial generation stops early.
+  // Revision operates on a complete chapter with an existing ending; gluing a tail
+  // continuation after the ending duplicates closing paragraphs. Short revisions instead
+  // fall through to assessPipelineRevision -> buildTargetedNovelRevisionPrompt, which
+  // expands inside existing scenes while preserving the chapter ending.
+  if (stage === 'draft') {
     continuationInput = {
       ...(pipeline.inputSnapshot || {}),
       title: pipeline.title,
@@ -1845,12 +1909,20 @@ export function startNovelPipelineStage(pipeline = {}) {
 
 function revisionQualityBlockingIssues(assessment) {
   const blockingIssues = [];
-  if (assessment?.reasonCodes?.includes('scene_verification_invalid')) {
-    blockingIssues.push('场景验收未完成：正文已保留，请核对场景章纲并重新复审，暂不进入沉淀或下一章。');
-  } else if (assessment?.reasonCodes?.includes('scene_coverage_incomplete')) {
+  const reasons = Array.isArray(assessment?.reasonCodes) ? assessment.reasonCodes : [];
+  const verificationFailed = reasons.includes('verification_invalid') || reasons.includes('verification_unavailable');
+  if (reasons.includes('scene_verification_invalid')) {
+    blockingIssues.push(
+      verificationFailed
+        ? '语义复审与场景验收未通过格式校验：正文已保留，可先点评分区的「重新语义复审」（不改写正文）或重试返修，暂不进入沉淀或下一章。'
+        : '场景验收未完成：正文已保留，请核对场景章纲并重新复审，暂不进入沉淀或下一章。'
+    );
+  } else if (reasons.includes('scene_coverage_incomplete')) {
     blockingIssues.push('场景尚未全部落实：正文已保留，请补足缺失的选择与结果后重试返修，暂不进入沉淀或下一章。');
+  } else if (verificationFailed) {
+    blockingIssues.push('语义复审未通过格式校验：正文已保留，可先点评分区的「重新语义复审」（不改写正文）或重试返修，暂不进入沉淀或下一章。');
   }
-  if (assessment?.reasonCodes?.includes('rhythm_fragmentation')) {
+  if (reasons.includes('rhythm_fragmentation')) {
     blockingIssues.push('叙述节奏未达标：正文已保留，请修复碎句与短段后重试返修，暂不进入沉淀或下一章。');
   }
   {
@@ -1858,6 +1930,9 @@ function revisionQualityBlockingIssues(assessment) {
     const critical = (Array.isArray(issues) ? issues : []).filter(issue =>
       issue?.severity === 'major' && issue.status !== 'resolved'
       && ['continuity', 'character', 'causality'].includes(issue.category)
+      // When semantic verification itself failed JSON validation, only freshly confirmed reader findings
+      // belong to this prose; carried V/R items were not evaluated yet.
+      && (!verificationFailed || (assessment?.readerReview?.valid === true && issue.source === 'reader'))
     );
     if (critical.length) {
       const ids = critical.map(issue => String(issue.id || '未编号问题')).join('、');

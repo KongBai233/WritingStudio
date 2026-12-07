@@ -71,9 +71,9 @@ function locateStateEvidence(prose, evidence = '') {
   if (!quote) return '';
   if (source.includes(quote)) return quote;
   if (!quote.includes('\n')) return '';
-  const pattern = quote.split(/\r?\n/u)
+  const pattern = quote.split(/(?:\r?\n)+/u)
     .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-    .join('\\r?\\n');
+    .join('(?:[ \\t]*\\r?\\n)+[ \\t]*');
   return source.match(new RegExp(pattern, 'u'))?.[0] || '';
 }
 

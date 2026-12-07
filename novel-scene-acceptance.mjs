@@ -33,13 +33,26 @@ export function buildNovelSceneOutlineContract(chapter = 1) {
 function locateSceneEvidence(prose = '', evidence = '') {
   if (typeof prose !== 'string' || typeof evidence !== 'string') return '';
   const quote = evidence.trim();
-  if (!quote) return '';
+  if (!quote || !/[\p{L}\p{N}]/u.test(quote)) return '';
   if (prose.includes(quote)) return quote;
-  if (!quote.includes('\n')) return '';
-  const pattern = quote.split(/\r?\n/u)
-    .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-    .join('\\r?\\n');
-  return prose.match(new RegExp(pattern, 'u'))?.[0] || '';
+  // Recover the exact contiguous source span when the model reflowed line breaks
+  // or spacing between adjacent lines (e.g. quoting dialogue + next line without
+  // the blank line). Punctuation and every non-whitespace character remain strict,
+  // so paraphrases or spliced non-adjacent paragraphs are still rejected.
+  const compactQuote = quote.replace(/\s+/gu, '');
+  if (!compactQuote) return '';
+  let compactSource = '';
+  const indexMap = [];
+  for (let i = 0; i < prose.length; i += 1) {
+    const ch = prose[i];
+    if (!/\s/u.test(ch)) {
+      compactSource += ch;
+      indexMap.push(i);
+    }
+  }
+  const matchAt = compactSource.indexOf(compactQuote);
+  if (matchAt < 0) return '';
+  return prose.slice(indexMap[matchAt], indexMap[matchAt + compactQuote.length - 1] + 1);
 }
 
 export function parseNovelScenePlan(outlineText = '', chapter = 1) {
@@ -93,7 +106,10 @@ export function validateNovelSceneResults(rawResults, scenes, prose = '') {
       ? locateSceneEvidence(prose, entry.evidence)
       : '';
     if (!boundedText(entry.evidence, 2000, entry.status !== 'missing')) problems.push(`${entry.id} evidence 必须为字符串，非缺失场景须有证据，且不超过 2000 字`);
-    else if (entry.evidence.trim() && !locatedEvidence) problems.push(`${entry.id} evidence 必须逐字出现在正文中`);
+    else if (entry.evidence.trim() && !locatedEvidence) {
+      const snippet = entry.evidence.trim().slice(0, 36) + (entry.evidence.trim().length > 36 ? '…' : '');
+      problems.push(`${entry.id} evidence（「${snippet}」）必须逐字出现在正文中，请从返修稿中直接复制同一段内的连续原句，不要改写或拼段`);
+    }
     if (!boundedText(entry.change, 1000, entry.status === 'fulfilled')) problems.push(`${entry.id} change 必须为字符串，已落实场景须说明实际变化，且不超过 1000 字`);
     if (!boundedText(entry.remainingProblem, 1000, entry.status !== 'fulfilled')) problems.push(`${entry.id} remainingProblem 必须为字符串，未完全落实场景须说明缺失内容，且不超过 1000 字`);
     resultsById.set(entry.id, {

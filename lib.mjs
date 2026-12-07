@@ -497,21 +497,39 @@ function maxChapterNumberFromChapterSources(chapterFiles = []) {
     .reduce((max, number) => Math.max(max, number), 0);
 }
 
+function isPipelineStageArtifactFile(filePath = '') {
+  return /-pipeline-[A-Za-z0-9._-]+\.md$/i.test(path.basename(String(filePath || '')));
+}
+
 function detectCompatibleProjectName(files = {}) {
-  const candidates = [...(files.projects || []), ...(files.outlines || []), ...(files.settings || []), ...(files.specs || [])]
+  const rawFiles = [...(files.projects || []), ...(files.outlines || []), ...(files.settings || []), ...(files.specs || [])];
+  const orderedFiles = [
+    ...rawFiles.filter(file => !isPipelineStageArtifactFile(file)),
+    ...rawFiles.filter(file => isPipelineStageArtifactFile(file))
+  ];
+  const candidates = orderedFiles
     .map(readTextIfExists)
     .filter(Boolean);
   for (const text of candidates) {
     const labeled = text.match(/(?:暂定书名|书名|作品名|项目名)[：:]\s*[《「]?([^》」\n]{1,80})[》」]?/)?.[1]?.trim();
     if (labeled) return labeled;
   }
+  const headingSourceFiles = [
+    ...[...(files.outlines || []), ...(files.projects || [])].filter(file => !isPipelineStageArtifactFile(file)),
+    ...[...(files.outlines || []), ...(files.projects || [])].filter(file => isPipelineStageArtifactFile(file))
+  ];
+  const headingTexts = headingSourceFiles.map(readTextIfExists).filter(Boolean);
+  for (const text of headingTexts) {
+    const headingBracketed = text.match(/^#\s+[^\n]*《([^》\n]{1,80})》/m)?.[1]?.trim();
+    if (headingBracketed) return headingBracketed;
+  }
+  for (const text of headingTexts) {
+    const heading = text.match(/^#\s+(.+)$/m)?.[1]?.replace(/^[《「]|[》」]$/g, '').trim() || '';
+    if (heading && !/^(?:第\s*[0-9０-９一二三四五六七八九十百千零〇两]+\s*[章卷]|项目立项|故事设定|卷规划|高潮点|大纲)/.test(heading)) return heading;
+  }
   for (const text of candidates) {
     const bracketed = text.match(/《([^》\n]{1,80})》/)?.[1]?.trim();
     if (bracketed) return bracketed;
-  }
-  for (const text of [...(files.outlines || []), ...(files.projects || [])].map(readTextIfExists)) {
-    const heading = text.match(/^#\s+(.+)$/m)?.[1]?.replace(/^[《「]|[》」]$/g, '').trim() || '';
-    if (heading && !/^第\s*[0-9０-９一二三四五六七八九十百千零〇两]+\s*章/.test(heading)) return heading;
   }
   return '';
 }
@@ -972,7 +990,7 @@ async function buildObsidianRelationshipGraph(projectRoot = '', options = {}) {
   const targetChapter = Number.parseInt(options.chapter || projectInfo.latestChapter || '0', 10) || Number(projectInfo.latestChapter || 0) || 1;
   const entries = buildLocalCompatibleEntries(projectRoot);
   const entities = [...new Set([
-    ...collectCompatibleKnownEntities(projectRoot),
+    ...collectCompatibleKnownEntities(projectRoot, null, { targetChapter }),
     ...(options.seedEntities || []).map(normalizeCompatibleEntityName),
     normalizeCompatibleEntityName(options.entity || '')
   ])].filter(name => name && isLikelyCharacterName(name)).sort((a, b) => a.localeCompare(b, 'zh-CN'));
@@ -1003,7 +1021,7 @@ async function buildObsidianRelationshipGraph(projectRoot = '', options = {}) {
       edges.push({
         entity: entityName,
         target,
-        relation: inferRelationshipLabel(sources[0]?.snippet || ''),
+        relation: inferRelationshipLabelFromEvidence(sources),
         evidence: String(sources[0]?.snippet || '').trim(),
         sources,
         chapterRefs,
@@ -1220,38 +1238,39 @@ async function buildRelationshipPageData(projectRoot = '', options = {}) {
       queryResult
     };
   }
+  const resolvedEntity = String(queryResult.entity || entity).trim() || entity;
   const relationships = queryResult.result.data.relationships;
   const evidence = Array.isArray(queryResult.result?.data?.evidence) ? queryResult.result.data.evidence : [];
   const projectName = queryResult.projectInfo?.projectName || projectInfo.projectName || path.basename(projectRoot);
   const graph = await buildObsidianRelationshipGraph(projectRoot, {
     chapter: queryResult.chapter || targetChapter,
-    entity,
-    seedEntities: [entity, ...relationships.map(item => item?.target || '')],
+    entity: resolvedEntity,
+    seedEntities: [resolvedEntity, ...relationships.map(item => item?.target || '')],
     projectId: options.projectId || ''
   });
   const projectNamespace = graph.projectNamespace || resolveObsidianProjectNamespace(projectName, projectRoot, options.projectId || '');
   const relationshipNoteRelativePath = resolveObsidianProjectNoteRelativePath(
     projectNamespace,
     options.vaultPath || '',
-    resolveObsidianRelationshipNotePath(projectNamespace, entity, queryResult.chapter || targetChapter, options.notePath || '')
+    resolveObsidianRelationshipNotePath(projectNamespace, resolvedEntity, queryResult.chapter || targetChapter, options.notePath || '')
   );
   const relationshipPageRef = {
     chapter: queryResult.chapter || targetChapter,
     noteRelativePath: relationshipNoteRelativePath,
-    label: `第${String(queryResult.chapter || targetChapter).padStart(3, '0')}章 ${entity} 关系链路`
+    label: `第${String(queryResult.chapter || targetChapter).padStart(3, '0')}章 ${resolvedEntity} 关系链路`
   };
-  for (const edge of graph.edges.filter(item => item.entity === entity)) {
+  for (const edge of graph.edges.filter(item => item.entity === resolvedEntity)) {
     const refs = (edge.relationshipPageRefs || [])
       .filter(ref => Number(ref.chapter || 0) !== Number(relationshipPageRef.chapter));
     edge.relationshipPageRefs = [...refs, relationshipPageRef]
       .sort((a, b) => Number(a.chapter || 0) - Number(b.chapter || 0));
   }
   const overviewPage = createOverviewPageDataFromGraph(graph, {});
-  const characterPages = [...new Set([entity, ...relationships.map(item => String(item?.target || '').trim()).filter(Boolean)])]
+  const characterPages = [...new Set([resolvedEntity, ...relationships.map(item => String(item?.target || '').trim()).filter(Boolean)])]
     .map(name => createCharacterPageDataFromGraph(graph, name, { overviewNotePath: overviewPage.noteRelativePath }))
     .filter(item => item && item.noteRelativePath);
   const markdown = renderObsidianRelationshipPageMarkdown({
-    entity,
+    entity: resolvedEntity,
     chapter: queryResult.chapter || targetChapter,
     projectName,
     projectRoot,
@@ -1269,12 +1288,12 @@ async function buildRelationshipPageData(projectRoot = '', options = {}) {
     projectRoot,
     projectInfo: queryResult.projectInfo || projectInfo,
     chapter: queryResult.chapter || targetChapter,
-    entity,
+    entity: resolvedEntity,
     query: queryText,
     source: queryResult.source || 'local-compatible',
     compatibilityMode: queryResult.compatibilityMode || queryResult.projectInfo?.compatibilityMode || '',
     projectNamespace,
-    noteTitle: `${entity} 关系链路`,
+    noteTitle: `${resolvedEntity} 关系链路`,
     relationships,
     evidence,
     markdown,
@@ -1763,9 +1782,21 @@ function extractNamedEntitiesFromLocalText(text = '') {
 function inferRelationshipLabel(text = '') {
   const clean = String(text || '');
   if (/(同盟|合作|联手|协助|约定合作|试探|结伴)/.test(clean)) return '合作/同盟';
-  if (/(敌对|追杀|仇|对峙|冲突|死敌)/.test(clean)) return '敌对';
-  if (/(师徒|弟子|师父|师兄|师姐)/.test(clean)) return '师徒';
-  if (/(父子|母子|姐妹|兄弟|亲属|家族)/.test(clean)) return '亲属';
+  if (/(敌对|追杀|仇|对峙|冲突|死敌|挑衅|宿敌)/.test(clean)) return '敌对';
+  if (/(师徒|收徒|师父|师尊|师兄|师姐|导师|引路人|老师|指点)/.test(clean)) return '师徒';
+  if (/(父子|母子|姐妹|兄弟|兄妹|姐弟|母女|父女|妹妹|姐姐|弟弟|哥哥|亲属)/.test(clean)) return '亲属';
+  return '关联';
+}
+
+function inferRelationshipLabelFromEvidence(entries = []) {
+  const ordered = [
+    ...entries.filter(item => item?.source !== 'outline'),
+    ...entries.filter(item => item?.source === 'outline')
+  ];
+  for (const item of ordered) {
+    const label = inferRelationshipLabel(item?.snippet || '');
+    if (label !== '关联') return label;
+  }
   return '关联';
 }
 
@@ -1785,7 +1816,7 @@ function extractRelationshipCandidates(text = '', entity = '') {
     if (!isLikelyCharacterName(name)) continue;
     found.add(name);
   }
-  for (const match of String(text || '').match(/[\u4e00-\u9fa5]{2,6}/g) || []) {
+  for (const match of String(text || '').match(/[\u4e00-\u9fa5]{2,4}/g) || []) {
     const name = sanitizeRelationshipTarget(match || '');
     if (!name || name === entity || banned.has(name)) continue;
     if (!isLikelyCharacterName(name)) continue;
@@ -1800,45 +1831,207 @@ function extractRelationshipCandidates(text = '', entity = '') {
 
 function normalizeCompatibleEntityName(raw = '') {
   return String(raw || '')
-    .replace(/^第[0-9０-９一二三四五六七八九十百千零〇两]+章/, '')
-    .replace(/^[#*\-\s>【\[]+/, '')
-    .replace(/[\]】）)：:：,，。；;！!？?].*$/, '')
-    .replace(/(?:说道|道|问道|问|答道|答|看向|看着|看了|低声|轻声|沉声|开口|出声|冷笑|笑道|说道)$/,'')
+    .replace(/^第[0-9０-９一二三四五六七八九十百千零〇两]+[章卷回节幕部阶段]+/, '')
+    .replace(/^[#*\-\s>【\[「『《"'`]+/, '')
+    .replace(/[\]】」』》"'`（(）)：:，,。；;！!？?\s].*$/, '')
+    .replace(/(?:说道|道|问道|问|答道|答|看向|看着|看了|低声|轻声|沉声|开口|出声|冷笑|笑道)$/, '')
     .trim();
 }
 
 function isLikelyCharacterName(name = '') {
   const clean = normalizeCompatibleEntityName(name);
-  if (!/^[\u4e00-\u9fa5]{2,6}$/.test(clean)) return false;
-  if (/(章节|主角|女主|反派|设定|大纲|正文|问题|建议|优点|世界观|主线|县学|司天监|命册|旧书楼|星图|问天术|寒灯症|妹妹|母亲|同行者|对手|监正|项目|评分|分项|总评|总分|总结|概要|策略|结论|桥接|模式|状态|伏笔|无名|线索|钩子|命灯|星位|旧约|白火|钟声|抄卷|人味|信息密度|冲突强度|叙事节奏|平台适配|文风稳定|剧情推进|人物弧光|逻辑|结构|表达|真实|动机|目的|作用|年龄|类型|能力|特点|出身|性格|境界)/.test(clean)) return false;
-  if (['问天', '百家', '终局', '夜搜', '旧书', '本章'].includes(clean)) return false;
+  if (!/^[\u4e00-\u9fa5]{2,4}$/.test(clean)) return false;
+  if (/^第[一二三四五六七八九十百千万零〇两\d]+[卷章回阶段部幕节篇]/.test(clean)) return false;
+  if (/[的了把被向从]/.test(clean)) return false;
+  if (/^(?:本章|本卷|当前|核心|基本|一句|正典|不可|允许|预计|叙事|读者|文化|知识|反差|世界|武魂|势力|升级|觉醒|分卷|关键|总体|卷内|递进|中段|危机|卷末|阶段|开局|目标|进入|触发|付出|已回|新开|新出|出场|主要|相关|时间|地点|节奏|伏笔|实质|章节|前期|中期|后期|短期|长期|初境|中境|巅峰|最终|前世|今生|流水|生成|召唤|高光|铺垫|修正|位置|余波|净变|中心|关系|情感|冲突|爽点|金手|外在|内在|创伤|误信|假设|基调|题材|成长|崛起|质变|揭秘|神战|终局|初立)/.test(clean)) return false;
+  if (/(章节|主角|女主|男主|反派|设定|大纲|正文|问题|建议|优点|世界观|主线|县学|司天监|命册|旧书楼|星图|问天术|寒灯症|妹妹|母亲|同行者|对手|监正|项目|评分|分项|总评|总分|总结|概要|策略|结论|桥接|模式|状态|伏笔|无名|线索|钩子|命灯|星位|旧约|白火|钟声|抄卷|人味|信息密度|冲突强度|叙事节奏|平台适配|文风稳定|剧情推进|人物弧光|逻辑|结构|表达|真实|动机|目的|作用|年龄|类型|能力|特点|出身|性格|境界|身份|体系|分布|机制|等级|脉络|原则|思路|卖点|承诺|定位|边界|驱动|缺口|回报|窗口|事件|选择|代价|结果|进展|转折|起点|功能|操作|推进|挑战|阶段|规划|总纲|秘卷|宗门|学院|家族|长老|代表|执事|弟子|考生|护卫|侍卫|路人|旁观|背景|学徒|管事|掌柜|侍女|家丁|士兵|探子|导师|引路|宿敌|伙伴|知己|读者|系统|大陆|帝国|宗派|残碑|胎记|遗迹|演武|山门|大殿|藏书|静心|梅林|寒梅|白虎|青莲|剑歌|诗魂|武神|英魂|废材|废柴|天才|少年|少女|青年|老者|老人|学子|魂师|修士|强敌|强者|天骄|古神|苍生|轮回|虚空|忠义|意境|诗意|剑意|杀气|魂力|精神|人物|角色|剧情|场景|目标|位置|操作|功能|时间|地点|节奏)/.test(clean)) return false;
+  if (['问天', '百家', '终局', '夜搜', '旧书', '本章', '本卷', '长期', '短期', '中期', '前期', '后期', '成长', '崛起', '质变', '揭秘', '神战', '开局', '余波', '代价', '选择', '假设', '题材', '基调', '地点', '节奏', '前世', '今生', '初境', '中境', '巅峰', '初立', '伏笔', '卖点', '定位', '边界', '驱动', '缺口', '创伤', '误信', '策略', '铺垫', '转折', '高光', '爽点', '冲突', '关系', '情感', '配角', '群像', '读者'].includes(clean)) return false;
   return true;
 }
 
-function collectCompatibleKnownEntities(projectRoot = '') {
-  const files = listLocalCompatibleProjectFiles(projectRoot);
+function extractEmbeddedJsonObject(text = '') {
+  const raw = String(text || '').trim();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(raw.slice(start, end + 1));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function formatCompatibleEntryText(text = '', sourceType = '') {
+  const raw = String(text || '');
+  if (sourceType !== 'memory') return raw;
+  const parsed = extractEmbeddedJsonObject(raw);
+  if (!parsed) return raw;
+  const parts = [];
+  if (typeof parsed.summary === 'string' && parsed.summary.trim()) parts.push(parsed.summary.trim());
+  if (Array.isArray(parsed.characterChanges)) {
+    for (const item of parsed.characterChanges) {
+      const line = String(item || '').trim();
+      if (line) parts.push(line);
+    }
+  }
+  if (Array.isArray(parsed.characterStates)) {
+    for (const item of parsed.characterStates) {
+      if (!item || typeof item !== 'object') continue;
+      const name = String(item.character || item.name || '').trim();
+      const details = [item.status, item.location, item.goal, item.relation, item.summary]
+        .map(value => String(value || '').trim())
+        .filter(Boolean)
+        .join('，');
+      if (name && details) parts.push(`${name}：${details}`);
+    }
+  }
+  if (Array.isArray(parsed.facts)) {
+    for (const item of parsed.facts) {
+      const line = String(item || '').trim();
+      if (line) parts.push(line);
+    }
+  }
+  return parts.length ? parts.join('\n') : raw;
+}
+
+function isCharacterProfileFile(filePath = '') {
+  const base = path.basename(String(filePath || ''), path.extname(String(filePath || ''))).trim();
+  if (!base) return false;
+  if (/(人物|角色|人设|卡|档案|cast|character)/i.test(base)) return true;
+  const parent = path.basename(path.dirname(String(filePath || ''))).trim();
+  return /^(设定|设定集|故事设定)$/.test(parent) && isLikelyCharacterName(base);
+}
+
+function extractYamlRoleListNames(text = '') {
+  const names = [];
+  const lines = String(text || '').replace(/\r/g, '').split('\n');
+  let inList = false;
+  let listIndent = -1;
+  for (const rawLine of lines) {
+    const header = rawLine.match(/^(\s*)(?:[-*]\s*)?(?:新出场角色|出场角色|主要角色|登场角色|相关角色|关键人物|角色列表|人物列表)\s*[：:]\s*(.*)$/);
+    if (header) {
+      listIndent = header[1].length;
+      const inline = String(header[2] || '').trim();
+      if (inline && inline !== '[]') {
+        for (const part of inline.replace(/^\[|\]$/g, '').split(/[、,，/；;]+/)) {
+          const clean = normalizeCompatibleEntityName(part);
+          if (isLikelyCharacterName(clean)) names.push(clean);
+        }
+        inList = false;
+      } else {
+        inList = inline !== '[]';
+      }
+      continue;
+    }
+    if (!inList) continue;
+    if (!rawLine.trim()) continue;
+    const bullet = rawLine.match(/^(\s*)[-*+]\s+(.+)$/);
+    if (bullet && bullet[1].length >= listIndent) {
+      const clean = normalizeCompatibleEntityName(bullet[2]);
+      if (isLikelyCharacterName(clean)) names.push(clean);
+      continue;
+    }
+    inList = false;
+  }
+  return names;
+}
+
+function extractStructuredMemoryCharacters(text = '') {
+  const parsed = extractEmbeddedJsonObject(text);
+  if (!parsed) return [];
+  const names = [];
+  const push = (raw = '') => {
+    const clean = normalizeCompatibleEntityName(raw);
+    if (clean && clean !== '读者' && isLikelyCharacterName(clean)) names.push(clean);
+  };
+  for (const item of Array.isArray(parsed.characterStates) ? parsed.characterStates : []) {
+    if (item && typeof item === 'object') push(item.character || item.name || '');
+  }
+  for (const item of Array.isArray(parsed.knowledgeStates) ? parsed.knowledgeStates : []) {
+    if (item && typeof item === 'object') push(item.character || item.name || '');
+  }
+  for (const entry of Array.isArray(parsed.characterChanges) ? parsed.characterChanges : []) {
+    const match = String(entry || '').match(/^\s*([\u4e00-\u9fa5]{2,4})[：:]/);
+    if (match) push(match[1]);
+  }
+  return names;
+}
+
+function resolveCompatibleProtagonistName(projectRoot = '', preloadedFiles = null, options = {}) {
+  const files = preloadedFiles || listLocalCompatibleProjectFiles(projectRoot);
+  const targetChapter = Number(options.targetChapter || 0);
+  const withinChapter = (file) => {
+    if (targetChapter <= 0) return true;
+    const chapter = chapterNumberFromText(file) || 0;
+    return !chapter || chapter <= targetChapter;
+  };
+  const candidates = [
+    ...(files.settings || []),
+    ...(files.specs || []),
+    ...(files.outlines || []),
+    ...(files.projects || [])
+  ].filter(file => !isPipelineStageArtifactFile(file) && withinChapter(file));
+  for (const file of candidates) {
+    const text = readTextIfExists(file);
+    if (!text) continue;
+    const patterns = [
+      /(?:^|[\n，,。；;\s])主角[：:]\s*([^\n]{1,24})/m,
+      /(?:^|\n)\s*[-*+]?\s*([\u4e00-\u9fa5]{2,4})\s*[（(]\s*主角\s*[）)]/m,
+      /(?:^|\n)\s*[#>*\-\d.\s]*([\u4e00-\u9fa5]{2,4})[：:]\s*主角(?:[，,。；;\s]|$)/m,
+      /主角([\u4e00-\u9fa5]{2,4})[（(]/m
+    ];
+    for (const pattern of patterns) {
+      const match = text.match(pattern);
+      if (!match) continue;
+      const clean = normalizeCompatibleEntityName(match[1]);
+      if (isLikelyCharacterName(clean)) return clean;
+    }
+  }
+  return '';
+}
+
+function collectCompatibleKnownEntities(projectRoot = '', preloadedFiles = null, options = {}) {
+  const files = preloadedFiles || listLocalCompatibleProjectFiles(projectRoot);
+  const targetChapter = Number(options.targetChapter || 0);
   const names = new Set();
   const push = (raw = '') => {
     const clean = normalizeCompatibleEntityName(raw);
     if (isLikelyCharacterName(clean)) names.add(clean);
   };
-  for (const file of [...files.settings, ...files.specs, ...files.outlines, ...files.projects, ...files.memories]) {
+  const withinChapter = (file) => {
+    if (targetChapter <= 0) return true;
+    const chapter = chapterNumberFromText(file) || 0;
+    return !chapter || chapter <= targetChapter;
+  };
+  const planningFiles = [
+    ...(files.settings || []),
+    ...(files.specs || []),
+    ...(files.outlines || []),
+    ...(files.projects || [])
+  ].filter(file => !isPipelineStageArtifactFile(file) && withinChapter(file));
+  for (const file of planningFiles) {
     const text = readTextIfExists(file);
-    for (const match of String(text || '').matchAll(/^##\s+[^：:\n]{0,30}[：:]\s*([^\n]{1,24})$/gm)) push(match[1]);
-    for (const match of String(text || '').matchAll(/(?:^|\n)\s*[#>*\-\d.\s（）()【】\[\]]*([\u4e00-\u9fa5]{2,6})[：:]/gm)) push(match[1]);
-    for (const match of String(text || '').matchAll(/(?:^|\{|\s)name:\s*([^,}\n]+)/g)) push(match[1]);
-    for (const match of String(text || '').matchAll(/(?:主角|女主|同行者|妹妹|母亲|反派|监正|对手)[：:]\s*([^\n]{1,24})/g)) {
-      const raw = String(match[1] || '').trim();
-      const normalized = normalizeCompatibleEntityName(raw);
-      if (isLikelyCharacterName(normalized)) push(normalized);
-      else if (/^[\u4e00-\u9fa5]{1,4}$/.test(normalized)) {
-        const aliases = collectCompatibleEntityMatches(projectRoot, normalized)
-          .flatMap(entry => String(entry.snippet || '').match(/[\u4e00-\u9fa5]{2,6}/g) || [])
-          .map(normalizeCompatibleEntityName)
-          .filter(isLikelyCharacterName);
-        for (const alias of aliases) push(alias);
+    if (!text) continue;
+    if (isCharacterProfileFile(file)) {
+      push(path.basename(file, path.extname(file)));
+      for (const match of String(text).matchAll(/(?:^|\n)\s*[#>*\-\d.\s（）()【】\[\]]*([\u4e00-\u9fa5]{2,4})[：:]/gm)) {
+        push(match[1]);
       }
     }
+    for (const match of String(text).matchAll(/^##\s+(?:人物|角色|主角|男主|女主|配角|反派|宿敌|导师|伙伴)[：:]\s*([^\n]{1,24})$/gm)) push(match[1]);
+    for (const match of String(text).matchAll(/(?:^|\{|\s)name:\s*([^,}\n]+)/g)) push(match[1]);
+    for (const match of String(text).matchAll(/(?:^|[\n，,。；;\s])(?:主角|男主|女主|女主角|男主角|同行者|妹妹|姐姐|弟弟|哥哥|父亲|母亲|师父|导师|引路人|宿敌|反派|监正|对手|人物|角色)[：:]\s*([^\n]{1,24})/gm)) {
+      push(match[1]);
+    }
+    for (const match of String(text).matchAll(/主角([\u4e00-\u9fa5]{2,4})[（(]/g)) push(match[1]);
+    for (const name of extractYamlRoleListNames(text)) push(name);
+  }
+  for (const file of (files.memories || []).filter(withinChapter)) {
+    const text = readTextIfExists(file);
+    if (!text) continue;
+    for (const name of extractStructuredMemoryCharacters(text)) push(name);
+    for (const match of String(text).matchAll(/(?:^|\{|\s)name:\s*([^,}\n]+)/g)) push(match[1]);
   }
   return [...names];
 }
@@ -1847,8 +2040,8 @@ function relationshipSignalScore(text = '') {
   const clean = String(text || '');
   let score = 0;
   if (/(同盟|合作|联手|协助|约定合作|互相试探|试探|结伴|同行|并肩|交易)/.test(clean)) score += 3;
-  if (/(敌对|追杀|仇|对峙|冲突|死敌|通缉|追捕|盯上|不会放过)/.test(clean)) score += 3;
-  if (/(师徒|弟子|师父|师兄|师姐|父子|母子|姐妹|兄弟|亲属|家族)/.test(clean)) score += 3;
+  if (/(敌对|追杀|仇|对峙|冲突|死敌|通缉|追捕|盯上|不会放过|挑衅|宿敌)/.test(clean)) score += 3;
+  if (/(师徒|收徒|师父|师尊|师兄|师姐|导师|引路人|老师|指点|父子|母子|姐妹|兄弟|兄妹|姐弟|母女|父女|妹妹|姐姐|弟弟|哥哥|亲属)/.test(clean)) score += 3;
   if (/(帮助|保护|提醒|救|搭救|合作追查|共同)/.test(clean)) score += 2;
   return score;
 }
@@ -1882,34 +2075,81 @@ function extractPairSnippets(text = '', entityA = '', entityB = '', radius = 70,
     positionsB.push(index);
     offset = index + entityB.length;
   }
-  const snippets = [];
+  const pairs = [];
   for (const a of positionsA) {
     for (const b of positionsB) {
-      if (Math.abs(a - b) > 180) continue;
-      const start = Math.max(0, Math.min(a, b) - radius);
-      const end = Math.min(source.length, Math.max(a + entityA.length, b + entityB.length) + radius);
-      const snippet = source.slice(start, end).trim();
-      if (snippet) snippets.push(snippet);
-      if (snippets.length >= maxMatches) return [...new Set(snippets)];
+      const distance = Math.abs(a - b);
+      if (distance > 180) continue;
+      pairs.push({ a, b, distance });
     }
   }
+  pairs.sort((left, right) => left.distance - right.distance || left.a - right.a);
+  const windows = [];
+  const snippets = [];
+  for (const { a, b } of pairs) {
+    const start = Math.max(0, Math.min(a, b) - radius);
+    const end = Math.min(source.length, Math.max(a + entityA.length, b + entityB.length) + radius);
+    const overlapsExisting = windows.some(win => {
+      const overlap = Math.min(win.end, end) - Math.max(win.start, start);
+      const minLength = Math.max(1, Math.min(win.end - win.start, end - start));
+      return overlap > minLength * 0.45;
+    });
+    if (overlapsExisting) continue;
+    const snippet = source.slice(start, end).trim();
+    if (!snippet) continue;
+    windows.push({ start, end });
+    snippets.push(snippet);
+    if (snippets.length >= maxMatches) break;
+  }
   return [...new Set(snippets)];
+}
+
+function selectLatestCompatibleChapterFiles(chapterFiles = [], chapterNumbers = new Map()) {
+  const grouped = new Map();
+  const unnumbered = [];
+  for (const file of chapterFiles) {
+    const chapter = chapterNumbers.get(file) || 0;
+    if (chapter <= 0) {
+      unnumbered.push(file);
+      continue;
+    }
+    const key = `${chapterFilePathKey(path.dirname(file))}::${chapter}`;
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(file);
+  }
+  const selected = [...unnumbered];
+  for (const group of grouped.values()) {
+    if (group.length === 1) {
+      selected.push(group[0]);
+      continue;
+    }
+    const sorted = [...group].sort((a, b) => {
+      let mtimeDiff = 0;
+      try { mtimeDiff = fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs; } catch {}
+      if (mtimeDiff !== 0) return mtimeDiff;
+      return b.localeCompare(a, 'zh-CN');
+    });
+    selected.push(sorted[0]);
+  }
+  return selected.sort((a, b) => (chapterNumbers.get(a) || 0) - (chapterNumbers.get(b) || 0) || a.localeCompare(b, 'zh-CN'));
 }
 
 function buildLocalCompatibleEntries(projectRoot = '') {
   const files = listLocalCompatibleProjectFiles(projectRoot);
   const chapterNumbers = chapterNumberMapFromChapterSources(files.chapters);
+  const chapterFiles = selectLatestCompatibleChapterFiles(files.chapters, chapterNumbers);
   const grouped = [
-    ...files.chapters.map(file => ({ file, sourceType: 'chapter' })),
-    ...files.settings.map(file => ({ file, sourceType: 'setting' })),
-    ...files.specs.map(file => ({ file, sourceType: 'spec' })),
-    ...files.outlines.map(file => ({ file, sourceType: 'outline' })),
-    ...files.reviews.map(file => ({ file, sourceType: 'review' })),
-    ...files.projects.map(file => ({ file, sourceType: 'project' })),
-    ...files.memories.map(file => ({ file, sourceType: 'memory' }))
+    ...chapterFiles.map(file => ({ file, sourceType: 'chapter' })),
+    ...files.settings.filter(file => !isPipelineStageArtifactFile(file)).map(file => ({ file, sourceType: 'setting' })),
+    ...files.specs.filter(file => !isPipelineStageArtifactFile(file)).map(file => ({ file, sourceType: 'spec' })),
+    ...files.memories.map(file => ({ file, sourceType: 'memory' })),
+    ...files.outlines.filter(file => !isPipelineStageArtifactFile(file)).map(file => ({ file, sourceType: 'outline' })),
+    ...files.reviews.filter(file => !isPipelineStageArtifactFile(file)).map(file => ({ file, sourceType: 'review' })),
+    ...files.projects.filter(file => !isPipelineStageArtifactFile(file)).map(file => ({ file, sourceType: 'project' }))
   ];
   return grouped.map(item => {
-    const text = readTextIfExists(item.file);
+    const rawText = readTextIfExists(item.file);
+    const text = formatCompatibleEntryText(rawText, item.sourceType);
     return {
       file: item.file,
       source: item.sourceType,
@@ -1917,7 +2157,7 @@ function buildLocalCompatibleEntries(projectRoot = '') {
         ? (chapterNumbers.get(item.file) || 0)
         : (chapterNumberFromText(item.file) || 0),
       relativePath: relativeProjectPath(projectRoot, item.file),
-      title: titleFromTextOrFile(text, item.file),
+      title: titleFromTextOrFile(rawText, item.file),
       text
     };
   }).filter(item => item.text);
@@ -1926,7 +2166,7 @@ function buildLocalCompatibleEntries(projectRoot = '') {
 function collectCompatiblePairEvidenceFromEntries(entries = [], entityA = '', entityB = '', targetChapter = 0) {
   const matches = [];
   for (const item of entries) {
-    if (item.source === 'chapter' && targetChapter > 0 && item.chapter > targetChapter) continue;
+    if (targetChapter > 0 && item.chapter > targetChapter) continue;
     if (!item.text.includes(entityA) || !item.text.includes(entityB)) continue;
     const snippets = extractPairSnippets(item.text, entityA, entityB, 90, 3);
     for (const snippet of snippets) {
@@ -1945,7 +2185,7 @@ function collectCompatiblePairEvidenceFromEntries(entries = [], entityA = '', en
 function collectCompatibleEntityMatchesFromEntries(entries = [], entity = '', targetChapter = 0) {
   const matches = [];
   for (const item of entries) {
-    if (item.source === 'chapter' && targetChapter > 0 && item.chapter > targetChapter) continue;
+    if (targetChapter > 0 && item.chapter > targetChapter) continue;
     if (!item.text.includes(entity)) continue;
     const snippets = extractKeywordSnippets(item.text, entity, 90, 3);
     for (const snippet of snippets) {
@@ -2591,7 +2831,12 @@ export async function runWebnovelQuery(projectRoot, query = '', options = {}) {
     };
   }
   if (!hasWebnovelPythonRuntime(normalizedProjectRoot)) {
-    const matches = collectCompatibleEntityMatches(normalizedProjectRoot, entity, targetChapter);
+    const resolvedProtagonist = entity === '主角'
+      ? resolveCompatibleProtagonistName(normalizedProjectRoot, null, { targetChapter })
+      : '';
+    const effectiveEntity = resolvedProtagonist || entity;
+    const entries = buildLocalCompatibleEntries(normalizedProjectRoot);
+    const matches = collectCompatibleEntityMatchesFromEntries(entries, effectiveEntity, targetChapter);
     if (!matches.length) {
       return {
         ok: false,
@@ -2601,16 +2846,17 @@ export async function runWebnovelQuery(projectRoot, query = '', options = {}) {
         chapter: targetChapter,
         query,
         queryType,
-        entity,
-        error: `兼容模式：未在本地正文、大纲、设定、立项、规格、评审或项目记忆中检索到“${entity}”的相关记录。`,
+        entity: effectiveEntity,
+        error: `兼容模式：未在本地正文、大纲、设定、立项、规格、评审或项目记忆中检索到“${effectiveEntity}”的相关记录。`,
         result: null,
       };
     }
     if (queryType === 'relationships') {
-      const knownEntities = collectCompatibleKnownEntities(normalizedProjectRoot).filter(name => name !== entity);
+      const knownEntities = collectCompatibleKnownEntities(normalizedProjectRoot, null, { targetChapter })
+        .filter(name => name !== effectiveEntity);
       const relationships = knownEntities
         .map(name => {
-          const pairEvidence = collectCompatiblePairEvidence(normalizedProjectRoot, entity, name, targetChapter);
+          const pairEvidence = collectCompatiblePairEvidenceFromEntries(entries, effectiveEntity, name, targetChapter);
           if (!pairEvidence.length) return null;
           const score = scoreRelationshipEvidence(pairEvidence);
           const hasStrongChapterEvidence = pairEvidence.some(item => item.source === 'chapter' && relationshipSignalScore(item.snippet) >= 3);
@@ -2618,7 +2864,7 @@ export async function runWebnovelQuery(projectRoot, query = '', options = {}) {
           if (score < 8 || (!hasStrongChapterEvidence && !hasStructuredEvidence)) return null;
           return {
             target: name,
-            relation: inferRelationshipLabel(pairEvidence[0]?.snippet || ''),
+            relation: inferRelationshipLabelFromEvidence(pairEvidence),
             evidence: pairEvidence[0]?.snippet || '',
             sources: pairEvidence.slice(0, 3),
             _score: score
@@ -2630,8 +2876,8 @@ export async function runWebnovelQuery(projectRoot, query = '', options = {}) {
         .map(({ _score, ...item }) => item);
       if (!relationships.length) {
         const fallbackCandidates = [...new Set(matches
-          .flatMap(match => extractRelationshipCandidates(match.snippet, entity))
-          .filter(name => name && name !== entity))].slice(0, 8);
+          .flatMap(match => extractRelationshipCandidates(match.snippet, effectiveEntity))
+          .filter(name => name && name !== effectiveEntity))].slice(0, 8);
         for (const name of fallbackCandidates) {
           relationships.push({
             target: name,
@@ -2649,13 +2895,13 @@ export async function runWebnovelQuery(projectRoot, query = '', options = {}) {
         chapter: targetChapter,
         query,
         queryType,
-        entity,
+        entity: effectiveEntity,
         source: 'local-compatible',
         compatibilityMode: projectInfo.compatibilityMode || 'readonly-compatible',
         result: {
           status: 'compatible-local',
           data: {
-            entity_id: entity,
+            entity_id: effectiveEntity,
             at_chapter: targetChapter,
             relationships,
             evidence: matches.slice(0, 6)
@@ -2671,17 +2917,17 @@ export async function runWebnovelQuery(projectRoot, query = '', options = {}) {
       chapter: targetChapter,
       query,
       queryType,
-      entity,
+      entity: effectiveEntity,
       source: 'local-compatible',
       compatibilityMode: projectInfo.compatibilityMode || 'readonly-compatible',
       result: {
         status: 'compatible-local',
         data: {
-          entity_id: entity,
+          entity_id: effectiveEntity,
           at_chapter: targetChapter,
           state_at_chapter: {
             snippets: matches.slice(0, 6),
-            summary: `已从本地兼容项目中提取 ${matches.length} 条与“${entity}”相关的只读证据。`
+            summary: `已从本地兼容项目中提取 ${matches.length} 条与“${effectiveEntity}”相关的只读证据。`
           }
         }
       },

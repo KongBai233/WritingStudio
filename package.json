@@ -1,6 +1,6 @@
 {
   "name": "hermes-writing-studio",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "license": "MIT",
   "type": "module",
   "description": "Local Web UI for article and novel creation powered by Hermes skills and LLM APIs.",

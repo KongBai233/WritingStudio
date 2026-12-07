@@ -2272,6 +2272,7 @@ function renderRealNovelPipeline() {
   renderNovelExecutionRouter();
 }
 async function createRealNovelPipeline() {
+  saveNovelAuthorPreferences();
   const data = await requestRealNovelPipeline('/api/novel-pipelines', {
     method: 'POST',
     body: JSON.stringify(realNovelPipelinePayload())
@@ -2517,6 +2518,58 @@ async function handleRealNovelPipelinePrimaryAction() {
 async function startNextRealNovelPipeline() {
   return await runAutomaticNovelPipelineForAction('nextChapter');
 }
+const NOVEL_AUTHOR_PREF_KEYS = {
+  rhythmProfile: 'writingStudio.pref.rhythmProfile',
+  stageMaxAttempts: 'writingStudio.pref.stageMaxAttempts'
+};
+const VALID_NOVEL_RHYTHM_PROFILES = new Set(['connected', 'balanced', 'punchy']);
+function loadNovelAuthorPreferences() {
+  const prefs = { rhythmProfile: '', stageMaxAttempts: '' };
+  try {
+    const rhythm = String(localStorage.getItem(NOVEL_AUTHOR_PREF_KEYS.rhythmProfile) || '').trim();
+    if (VALID_NOVEL_RHYTHM_PROFILES.has(rhythm)) prefs.rhythmProfile = rhythm;
+    const attempts = Number.parseInt(localStorage.getItem(NOVEL_AUTHOR_PREF_KEYS.stageMaxAttempts) || '', 10);
+    if (Number.isInteger(attempts) && attempts >= 1 && attempts <= 5) prefs.stageMaxAttempts = String(attempts);
+  } catch {}
+  return prefs;
+}
+function saveNovelAuthorPreferences() {
+  try {
+    const rhythm = String($('rhythmProfile')?.value || '').trim();
+    if (VALID_NOVEL_RHYTHM_PROFILES.has(rhythm)) {
+      localStorage.setItem(NOVEL_AUTHOR_PREF_KEYS.rhythmProfile, rhythm);
+    }
+    const attempts = Number.parseInt($('stageMaxAttempts')?.value || '', 10);
+    if (Number.isInteger(attempts) && attempts >= 1 && attempts <= 5) {
+      localStorage.setItem(NOVEL_AUTHOR_PREF_KEYS.stageMaxAttempts, String(attempts));
+    }
+  } catch {}
+}
+function applyNovelAuthorPreferences() {
+  const prefs = loadNovelAuthorPreferences();
+  if ($('rhythmProfile') && prefs.rhythmProfile) {
+    $('rhythmProfile').value = prefs.rhythmProfile;
+    syncCustomSelect($('rhythmProfile'));
+  }
+  if ($('stageMaxAttempts') && prefs.stageMaxAttempts) {
+    $('stageMaxAttempts').value = prefs.stageMaxAttempts;
+    syncCustomSelect($('stageMaxAttempts'));
+  }
+}
+function bindNovelAuthorPreferenceControls() {
+  if ($('rhythmProfile')) $('rhythmProfile').addEventListener('change', saveNovelAuthorPreferences);
+  if ($('stageMaxAttempts')) $('stageMaxAttempts').addEventListener('change', saveNovelAuthorPreferences);
+}
+function resolveRestoredNovelRhythmProfile(pipeline = {}, snapshot = {}) {
+  const saved = pipeline.rhythmProfile || snapshot.rhythmProfile;
+  if (saved) return saved;
+  return loadNovelAuthorPreferences().rhythmProfile || pipeline.rhythmProfile || snapshot.rhythmProfile || 'connected';
+}
+function resolveRestoredNovelStageMaxAttempts(pipeline = {}, snapshot = {}) {
+  const saved = Number.parseInt(pipeline.stageMaxAttempts ?? snapshot.stageMaxAttempts ?? '', 10);
+  if (Number.isInteger(saved) && saved >= 1 && saved <= 5) return String(saved);
+  return loadNovelAuthorPreferences().stageMaxAttempts || '2';
+}
 function restoreNovelPipelineInputs(pipeline = {}) {
   const snapshot = pipeline.inputSnapshot || {};
   const fields = ['title', 'chapterNumber', 'chapterGoal', 'audience', 'tone', 'brief', 'sourceText'];
@@ -2526,11 +2579,11 @@ function restoreNovelPipelineInputs(pipeline = {}) {
   if ($('chapterLength') && pipeline.targetLength) $('chapterLength').value = String(pipeline.targetLength);
   if ($('targetLength') && pipeline.targetLength) $('targetLength').value = String(pipeline.targetLength);
   if ($('rhythmProfile')) {
-    $('rhythmProfile').value = pipeline.rhythmProfile || snapshot.rhythmProfile || 'connected';
+    $('rhythmProfile').value = resolveRestoredNovelRhythmProfile(pipeline, snapshot);
     syncCustomSelect($('rhythmProfile'));
   }
   if ($('stageMaxAttempts')) {
-    $('stageMaxAttempts').value = String(pipeline.stageMaxAttempts || 2);
+    $('stageMaxAttempts').value = resolveRestoredNovelStageMaxAttempts(pipeline, snapshot);
     syncCustomSelect($('stageMaxAttempts'));
   }
   if ($('chapterSaveRoot')) {
@@ -2551,11 +2604,11 @@ function restoreNovelPipelineSaveInputs(pipeline = {}) {
   if ($('chapterLength') && pipeline.targetLength) $('chapterLength').value = String(pipeline.targetLength);
   if ($('targetLength') && pipeline.targetLength) $('targetLength').value = String(pipeline.targetLength);
   if ($('rhythmProfile')) {
-    $('rhythmProfile').value = pipeline.rhythmProfile || snapshot.rhythmProfile || 'connected';
+    $('rhythmProfile').value = resolveRestoredNovelRhythmProfile(pipeline, snapshot);
     syncCustomSelect($('rhythmProfile'));
   }
   if ($('stageMaxAttempts')) {
-    $('stageMaxAttempts').value = String(pipeline.stageMaxAttempts || 2);
+    $('stageMaxAttempts').value = resolveRestoredNovelStageMaxAttempts(pipeline, snapshot);
     syncCustomSelect($('stageMaxAttempts'));
   }
   if ($('chapterSaveRoot')) {
@@ -5738,6 +5791,8 @@ if ($('realNovelPipelinePrimaryAction')) $('realNovelPipelinePrimaryAction').onc
 if ($('realNovelPipelineStopAction')) $('realNovelPipelineStopAction').onclick = stopSelectedNovelExecution;
 $('genre').onchange = autoSelectForGenre;
 initCustomSelects();
+applyNovelAuthorPreferences();
+bindNovelAuthorPreferenceControls();
 bindNovelWorkflowStageButtons();
 bindNovelWorkflowArtifactButtons();
 document.querySelectorAll('[data-novel-action]').forEach(
