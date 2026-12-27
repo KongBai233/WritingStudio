@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { locateContiguousReflowedEvidence, locateLinePreservingEvidence } from './novel-evidence-match.mjs';
 import { buildNovelRhythmInstructions } from './novel-prose-quality.mjs';
 import { validateNovelSceneResults } from './novel-scene-acceptance.mjs';
 
@@ -68,43 +69,11 @@ export function normalizeReviewIssueLedger(review = {}) {
 }
 
 function locateRevisionEvidence(revisionText = '', evidence = '') {
-  const prose = String(revisionText || '');
-  const quote = typeof evidence === 'string' ? evidence.trim() : '';
-  if (!/[\p{L}\p{N}]/u.test(quote)) return '';
-  if (prose.includes(quote)) return quote;
-  if (!quote.includes('\n')) return '';
-
-  // Recover the exact source span when the model uses a different line ending
-  // or single vs blank-line paragraph break, while rejecting quotes that delete
-  // internal line breaks or alter punctuation.
-  const pattern = quote.split(/(?:\r?\n)+/u)
-    .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-    .join('(?:[ \\t]*\\r?\\n)+[ \\t]*');
-  return prose.match(new RegExp(pattern, 'u'))?.[0] || '';
+  return locateLinePreservingEvidence(revisionText, evidence);
 }
 
 function locateReflowedEvidence(prose = '', evidence = '') {
-  const source = String(prose || '');
-  const quote = typeof evidence === 'string' ? evidence.trim() : '';
-  if (!/[\p{L}\p{N}]/u.test(quote)) return '';
-  if (source.includes(quote)) return quote;
-
-  // Recover the exact source span when the model reflowed line breaks or
-  // spacing. Punctuation stays strict so paraphrases are rejected.
-  const compactQuote = quote.replace(/\s+/gu, '');
-  if (!compactQuote) return '';
-  let compactSource = '';
-  const indexMap = [];
-  for (let i = 0; i < source.length; i += 1) {
-    const ch = source[i];
-    if (!/\s/u.test(ch)) {
-      compactSource += ch;
-      indexMap.push(i);
-    }
-  }
-  const matchAt = compactSource.indexOf(compactQuote);
-  if (matchAt < 0) return '';
-  return source.slice(indexMap[matchAt], indexMap[matchAt + compactQuote.length - 1] + 1);
+  return locateContiguousReflowedEvidence(prose, evidence);
 }
 
 // A copied quotation still locates when the model reflowed line breaks or
@@ -530,7 +499,7 @@ editorialQuality 与 retentionPotential 均使用0—100分制，80表示八十�
 对照前章记忆与当前正文，识别没有推动选择或知情变化的状态清单式复述；不要把事实正确误当作叙述有效。旧问题解决后仍要检查新增问题，特别是主语承接、指代和动作顺序、为补字数加入的无功能调度；用新问题及原文证据报告，不只在摘要中说“略硬”。
 人物声音只按项目已提供的语言习惯、关注点、回避方式与本场关系变化判断，证据不足时不编造偏好；自然短对白和从回避到愿意回应的变化可以成立，不要求用同一种长句说话。
 发现需前后对照的新问题时，evidence 引用主要问题原句，relatedEvidence 给出最多3条不同的返修稿原文，每条1—500字符；不得与 evidence 或其他引文相同，用上下文区分重复措辞。单点问题用空数组。fix 说明保留哪一处、删改哪一处和实际影响，不能只建议换近义词。所有引文必须逐字复制所给正文中的原句，不能写你在 fix 里示范的改写文字，不能改写、缩写或拼接两处；程序会逐条核对引文是否真在正文里。
-revisedEvidence 和 evidence 请从返修正文复制连续原文，优先选同一段内足以支撑结论的短片段，保留原标点与内部换行。找不到证据时，不要将旧问题标为 resolved。
+revisedEvidence 和 evidence 请从返修正文复制连续原文，优先选同一段内足以支撑结论的短片段，保留原标点、引号与内部换行，不要改写、缩写或把两段拼成一句。找不到证据时，不要将旧问题标为 resolved。
 
 ${scenes.length ? '# 场景验收规则 v2\n按章纲逐场核对目标、动机、阻力、选择及结果的因果联系，不能因为提到人物或地点就算落实。安静场景中的关系、认知或决定变化也可成立，不要求每场打斗、反转或高潮。sceneResults 必须使用给定 id，每场恰好一次；status 为 fulfilled、partial 或 missing。fulfilled/partial 的 evidence 必须逐字引用返修稿，优先选同一段内足以证明变化的简短连续原文，不得拼接不同段落或删除引文内部换行；missing 可为空，非空时也必须是真实引文。fulfilled 的 change 必须解释实际变化；partial/missing 的 remainingProblem 必须指出未落实部分；所有字段均为字符串。分数不得抵消缺场。' : ''}
 ${scenes.length ? '先核对章纲选择和结果中明确指定的动作、交接前后、知情时点、必须原样保留的话及章末停点。关键动作被省略、替换或顺序倒置时，即使人物最终做了同样的决定，也应标为 partial 或 missing，准确指出缺失动作。若设定限定了出场范围，返修稿沿用初稿中越界的背景人物也属于连续性问题。' : ''}
@@ -712,6 +681,7 @@ ${JSON.stringify(assessmentReasons, null, 2)}
 ${buildNovelRhythmInstructions(rhythmProfile)}
 目标总字符数：${targetLength || '保持当前有效篇幅'}
 ${lengthStatus ? buildTargetedRevisionLengthInstruction(lengthStatus) : ''}
+${lengthStatus ? buildSceneLevelExpansionGuidance(outline, lengthStatus, sceneAssessment) : ''}
 ${scenePlan && lengthStatus?.target > 0 ? buildSceneRepairLengthBudget(revision, scenePlan, lengthStatus) : ''}
 
 ${scenePlan ? `# 可修改场景片段\n${JSON.stringify(scenePlan.scenes.map(scene => ({ sceneId: scene.id, issueIds: scene.issueIds, original: scene.original })), null, 2)}` : ''}
@@ -734,6 +704,52 @@ function buildTargetedRevisionLengthInstruction(lengthStatus) {
       ? `当前正文比上限多 ${characters - maximum} 字符，本次必须删到 ${maximum} 字符以内。依次删重复解释与复述、无功能调度与过场、冗余铺陈；不要合并句子或删掉章末钩子与必要交接。`
       : `当前正文 ${characters} 字符已在 ${minimum}—${maximum} 区间内，本次改动必须仍落在这个区间：删减不得超过 ${characters - minimum} 字符，补写不得超过 ${maximum - characters} 字符。`;
   return `当前正文 ${characters} 字符；本次完整返修正文必须在 ${minimum}—${maximum} 字符之间。${gap}去除首尾空白后，按正文含标点与内部空白的 Unicode 字符计数，与网站长度检查一致。`;
+}
+
+export function buildSceneLevelExpansionGuidance(outline = '', lengthStatus = null, sceneAssessment = null) {
+  const characters = Number(lengthStatus?.characters || 0);
+  const minimum = Number(lengthStatus?.minimum || 0);
+  const maximum = Number(lengthStatus?.maximum || 0);
+  if (!minimum || characters >= minimum) return '';
+  const parsed = parseJsonObject(outline);
+  const scenes = Array.isArray(parsed?.scenes)
+    ? parsed.scenes
+      .filter(scene => scene && typeof scene === 'object')
+      .map((scene, index) => ({
+        id: cleanText(scene.id) || `S${String(index + 1).padStart(3, '0')}`,
+        title: cleanText(scene.title),
+        conflict: cleanText(scene.conflict),
+        choice: cleanText(scene.choice),
+        outcome: cleanText(scene.outcome)
+      }))
+    : [];
+  if (!scenes.length) return '';
+  const shortfall = minimum - characters;
+  const ceiling = maximum > minimum ? Math.max(shortfall, maximum - characters - 150) : shortfall + 300;
+  const recommendedAdd = Math.min(ceiling, Math.max(shortfall + 200, Math.round(shortfall * 1.15)));
+  const incompleteIds = new Set(
+    (Array.isArray(sceneAssessment?.results) ? sceneAssessment.results : [])
+      .filter(item => item && item.status !== 'fulfilled' && item.id)
+      .map(item => String(item.id))
+  );
+  const prioritized = incompleteIds.size
+    ? [
+        ...scenes.filter(scene => incompleteIds.has(scene.id)),
+        ...scenes.filter(scene => !incompleteIds.has(scene.id))
+      ]
+    : scenes;
+  const targetScenes = prioritized.slice(0, Math.min(4, prioritized.length));
+  const perScene = Math.max(120, Math.round(recommendedAdd / targetScenes.length / 50) * 50);
+  const lines = targetScenes.map(scene => {
+    const label = scene.title ? `${scene.id}（${scene.title}）` : scene.id;
+    const focus = [scene.conflict, scene.choice, scene.outcome].filter(Boolean).slice(0, 2).join('；');
+    return `- ${label}：建议补写约 ${perScene} 字${focus ? `——重点展开「${focus.slice(0, 80)}」中的具体阻力、判断过程与可见后果` : '——重点展开当场阻力、判断过程与可见后果'}。`;
+  });
+  return [
+    `# 场景级字数补足分配（当前低于下限 ${shortfall} 字符，建议合计补写约 ${recommendedAdd} 字符）`,
+    '请直接在以下既有章纲场景内加深交锋与行动细节，严禁在章末落点之后擅自续写新场景，也不要用无关景物或重复心理凑字数：',
+    ...lines
+  ].join('\n');
 }
 
 function buildSceneRepairLengthBudget(revision, scenePlan, lengthStatus) {

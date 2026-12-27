@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { unassessedNovelPublicationAssessment } from './novel-quality-verification.mjs';
 import { formatNovelMemoryEvidence, rankNovelMemoryPassages } from './novel-memory-retrieval.mjs';
 import { buildNovelCharacterStateContext, hasNovelMemoryChapterMismatch } from './novel-character-state.mjs';
+import { BOOK_EXPORT_FORMATS, buildBookExportArtifact, cleanChapterForBookExport, sanitizeBookExportFilename } from './novel-book-export.mjs';
 import { clamp, novelTargetStatus, mergeNovelContinuation, buildNovelContinuationPrompt, buildReviewPrompt, extractStructuredReviewFromOutput, scoreText } from './writing-scoring.mjs';
 import { preview } from './history-store.mjs';
 import {
@@ -333,7 +334,7 @@ function supersededChapterDrafts(scanRoot, dir, entries) {
   if (!entries.some(entry => entry.isFile() && /^chapter-\d{4}-.*\.md$/.test(entry.name))) return hidden;
 
   const prose = new Map(entries.filter(entry => entry.isFile() && entry.name.endsWith('.md'))
-    .map(entry => [chapterFilePathKey(path.join(dir, entry.name)), entry.name]));
+    .map(entry => [chapterFilePathKey(canonicalExistingLocalPath(path.join(dir, entry.name))), entry.name]));
   const latest = new Map();
   for (const entry of entries) {
     if (!entry.isFile() || !entry.name.startsWith('chapter-') || !entry.name.endsWith('.json')) continue;
@@ -341,7 +342,7 @@ function supersededChapterDrafts(scanRoot, dir, entries) {
     assertSafeContainedPath(scanRoot, metaPath, '章节元数据读取路径');
     const record = readJsonIfExists(metaPath);
     if (!record?.filePath || !record.title || !record.savedAt || entry.name !== `${record.id}.json`) continue;
-    const name = prose.get(chapterFilePathKey(record.filePath));
+    const name = prose.get(chapterFilePathKey(canonicalExistingLocalPath(record.filePath)));
     if (name !== `${record.id}.md` && name !== `${safeFilePart(record.title, record.id)}.md`) continue;
 
     const key = JSON.stringify([record.title, String(record.chapterNumber || '')]);
@@ -583,13 +584,21 @@ function detectProjectInfo(projectRoot) {
   const reviewFiles = fs.existsSync(reviewDir) ? collectTextFiles(reviewDir, 500) : [];
   const eventFiles = fs.existsSync(eventDir) ? collectTextFiles(eventDir, 500) : [];
 
+  const excludePipeline = list => (Array.isArray(list) ? list.filter(file => !isPipelineStageArtifactFile(file)) : []);
   const chapterCount = localFiles.chapters.length;
-  const outlineCount = localFiles.outlines.length;
-  const settingCount = localFiles.settings.length;
-  const projectCount = localFiles.projects.length;
-  const localReviewCount = localFiles.reviews.length;
-  const specCount = localFiles.specs.length;
+  const outlineCount = excludePipeline(localFiles.outlines).length;
+  const settingCount = excludePipeline(localFiles.settings).length;
+  const projectCount = excludePipeline(localFiles.projects).length;
+  const localReviewCount = excludePipeline(localFiles.reviews).length;
+  const specCount = excludePipeline(localFiles.specs).length;
   const memoryCount = localFiles.memories.length;
+  const pipelineArtifactCount = [
+    ...localFiles.outlines,
+    ...localFiles.settings,
+    ...localFiles.projects,
+    ...localFiles.reviews,
+    ...localFiles.specs
+  ].filter(isPipelineStageArtifactFile).length;
   const commitCount = commitFiles.filter(file => file.endsWith('.json')).length;
   const reviewCount = reviewFiles.filter(file => file.endsWith('.json')).length + localReviewCount;
   const eventCount = eventFiles.filter(file => file.endsWith('.json')).length;
@@ -650,7 +659,8 @@ function detectProjectInfo(projectRoot) {
     memoryCount,
     commitCount,
     reviewCount,
-    eventCount
+    eventCount,
+    pipelineArtifactCount
   };
 }
 
@@ -1012,16 +1022,17 @@ async function buildObsidianRelationshipGraph(projectRoot = '', options = {}) {
       if (!target || target === entityName) continue;
       const pairEvidence = collectCompatiblePairEvidenceFromEntries(entries, entityName, target, targetChapter);
       if (!pairEvidence.length) continue;
-      const score = scoreRelationshipEvidence(pairEvidence);
-      const hasStrongChapterEvidence = pairEvidence.some(item => item.source === 'chapter' && relationshipSignalScore(item.snippet) >= 3);
-      const hasStructuredEvidence = pairEvidence.some(item => ['setting', 'spec', 'project', 'memory'].includes(item.source));
+      if (!hasDirectPairInteraction(pairEvidence, entityName, target)) continue;
+      const score = scoreRelationshipEvidence(pairEvidence, entityName, target);
+      const hasStrongChapterEvidence = pairEvidence.some(item => item.source === 'chapter' && relationshipSignalScoreForPair(item, entityName, target) >= 3);
+      const hasStructuredEvidence = pairEvidence.some(item => ['setting', 'spec', 'project', 'memory'].includes(item.source) && extractDirectPairClauses(item.snippet, entityName, target, item.source).direct.length > 0);
       if (score < 8 || (!hasStrongChapterEvidence && !hasStructuredEvidence)) continue;
       const sources = pairEvidence.slice(0, 6);
       const chapterRefs = [...new Set(sources.map(src => Number(src?.chapter || 0)).filter(ch => ch > 0))].sort((a, b) => a - b);
       edges.push({
         entity: entityName,
         target,
-        relation: inferRelationshipLabelFromEvidence(sources),
+        relation: inferRelationshipLabelFromEvidence(sources, entityName, target),
         evidence: String(sources[0]?.snippet || '').trim(),
         sources,
         chapterRefs,
@@ -1779,20 +1790,111 @@ function extractNamedEntitiesFromLocalText(text = '') {
   return [...names];
 }
 
-function inferRelationshipLabel(text = '') {
+function escapeRegexLiteral(text = '') {
+  return String(text || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function splitRelationshipSentences(text = '') {
+  return String(text || '')
+    .replace(/\r/g, '\n')
+    .split(/(?:[。！？!\?\n；;]+|\s+-\s+|(?=\s+(?:主角|男主|女主|男主角|女主角|导师|师父|宿敌|反派|配角|伙伴|同行者|妹妹|弟弟|哥哥|姐姐|父亲|母亲|人物|角色|监正|对手)[：:]))/)
+    .map(part => part.trim())
+    .filter(Boolean);
+}
+
+function isNegatedRelationshipClause(text = '') {
+  return /(?:尚未|未曾|还未|并未|没有|从未)[^。！？!\?\n；;，,]{0,16}(?:交锋|交手|敌对|合作|见面|结盟|冲突|相识|指点|收徒)/.test(String(text || ''));
+}
+
+function isBystanderObservationForPair(clause = '', entityA = '', entityB = '') {
+  const clean = String(clause || '');
+  if (!clean) return false;
+  for (const name of [entityA, entityB].filter(Boolean)) {
+    const escaped = escapeRegexLiteral(name);
+    if (new RegExp(`${escaped}[^，,。！？]{0,8}(?:旁观|静静(?:地)?注视|注视着|暗中观察|冷眼旁观|在旁|收回目光|低声自语|目光落在)`).test(clean)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function extractDirectPairClauses(snippet = '', entityA = '', entityB = '', sourceType = '') {
+  const sentences = splitRelationshipSentences(snippet);
+  const sameSentence = [];
+  const adjacent = [];
+  if (!entityA || !entityB) return { sameSentence, adjacent, direct: [] };
+  for (const sentence of sentences) {
+    if (sentence.includes(entityA) && sentence.includes(entityB) && !isNegatedRelationshipClause(sentence)) {
+      sameSentence.push(sentence);
+    }
+  }
+  const structured = ['setting', 'spec', 'project', 'memory'].includes(sourceType);
+  for (let index = 0; index < sentences.length - 1; index++) {
+    const left = sentences[index];
+    const right = sentences[index + 1];
+    const leftA = left.includes(entityA);
+    const leftB = left.includes(entityB);
+    const rightA = right.includes(entityA);
+    const rightB = right.includes(entityB);
+    if (!((leftA && !leftB && rightB && !rightA) || (leftB && !leftA && rightA && !rightB))) continue;
+    const combined = `${left}。${right}`;
+    if (isNegatedRelationshipClause(combined)) continue;
+    if (structured) {
+      const bareRoleHeader = /^(?:主角|男主|女主|男主角|女主角|导师|师父|宿敌|反派|配角|伙伴|同行者|妹妹|弟弟|哥哥|姐姐|父亲|母亲|人物|角色|监正|对手)[：:][\u4e00-\u9fa5]{2,4}$/;
+      const leftIsProtagonist = /主角/.test(left);
+      if (bareRoleHeader.test(left) && bareRoleHeader.test(right) && !leftIsProtagonist) continue;
+      adjacent.push(combined);
+      continue;
+    }
+    const rightStartsWithPronoun = /^[“"「『]?[他她]/.test(right);
+    const leftHasPronoun = /[他她]/.test(left);
+    const rightStartsWithTarget = (leftA && right.startsWith(entityB)) || (leftB && right.startsWith(entityA));
+    if (rightStartsWithPronoun || (leftHasPronoun && rightStartsWithTarget)) {
+      adjacent.push(combined);
+    }
+  }
+  return { sameSentence, adjacent, direct: [...sameSentence, ...adjacent] };
+}
+
+function hasDirectPairInteraction(pairEvidence = [], entityA = '', entityB = '') {
+  return pairEvidence.some(item => extractDirectPairClauses(item?.snippet || '', entityA, entityB, item?.source || '').direct.length > 0);
+}
+
+function inferRelationshipLabel(text = '', entityA = '', entityB = '') {
   const clean = String(text || '');
-  if (/(同盟|合作|联手|协助|约定合作|试探|结伴)/.test(clean)) return '合作/同盟';
-  if (/(敌对|追杀|仇|对峙|冲突|死敌|挑衅|宿敌)/.test(clean)) return '敌对';
-  if (/(师徒|收徒|师父|师尊|师兄|师姐|导师|引路人|老师|指点)/.test(clean)) return '师徒';
-  if (/(父子|母子|姐妹|兄弟|兄妹|姐弟|母女|父女|妹妹|姐姐|弟弟|哥哥|亲属)/.test(clean)) return '亲属';
+  if (isNegatedRelationshipClause(clean)) return '关联';
+  if (entityA && entityB && isBystanderObservationForPair(clean, entityA, entityB)) return '关注/旁观';
+  if (/(同盟|结盟|合作|联手|协助|约定合作|结伴|并肩|同伴|同行|互助)/.test(clean)) return '合作/同盟';
+  if (/(师徒|收徒|师父|师尊|师兄|师姐|导师|引路人|老师|指点|点拨|授业)/.test(clean)) return '师徒';
+  if (/(父子|母子|姐妹|兄弟|兄妹|姐弟|母女|父女|妹妹|姐姐|弟弟|哥哥|亲属|血脉|未婚妻|未婚夫|夫妻|道侣)/.test(clean)) return '亲属';
+  if (/(切磋|较量|试探|交手|比试|对决|角逐)/.test(clean)) return '竞争/切磋';
+  if (/(敌对|追杀|血仇|深仇|仇敌|仇人|仇|对峙|冲突|死敌|挑衅|宿敌|交锋|厮杀|追捕|通缉|威压|硬撼)/.test(clean)) return '敌对';
+  if (/(旁观|注视|观察|好奇|留意|审视|目光落在|收回目光|侧目|兴趣|赏识|敬畏|忌惮|眼神复杂)/.test(clean)) return '关注/旁观';
   return '关联';
 }
 
-function inferRelationshipLabelFromEvidence(entries = []) {
+function inferRelationshipLabelFromEvidence(entries = [], entityA = '', entityB = '') {
   const ordered = [
     ...entries.filter(item => item?.source !== 'outline'),
     ...entries.filter(item => item?.source === 'outline')
   ];
+  if (entityA && entityB) {
+    for (const item of ordered) {
+      const { sameSentence } = extractDirectPairClauses(item?.snippet || '', entityA, entityB, item?.source || '');
+      for (const clause of sameSentence) {
+        const label = inferRelationshipLabel(clause, entityA, entityB);
+        if (label !== '关联') return label;
+      }
+    }
+    for (const item of ordered) {
+      const { adjacent } = extractDirectPairClauses(item?.snippet || '', entityA, entityB, item?.source || '');
+      for (const clause of adjacent) {
+        const label = inferRelationshipLabel(clause, entityA, entityB);
+        if (label !== '关联') return label;
+      }
+    }
+    return '关联';
+  }
   for (const item of ordered) {
     const label = inferRelationshipLabel(item?.snippet || '');
     if (label !== '关联') return label;
@@ -2038,21 +2140,30 @@ function collectCompatibleKnownEntities(projectRoot = '', preloadedFiles = null,
 
 function relationshipSignalScore(text = '') {
   const clean = String(text || '');
+  if (isNegatedRelationshipClause(clean)) return 0;
   let score = 0;
-  if (/(同盟|合作|联手|协助|约定合作|互相试探|试探|结伴|同行|并肩|交易)/.test(clean)) score += 3;
-  if (/(敌对|追杀|仇|对峙|冲突|死敌|通缉|追捕|盯上|不会放过|挑衅|宿敌)/.test(clean)) score += 3;
-  if (/(师徒|收徒|师父|师尊|师兄|师姐|导师|引路人|老师|指点|父子|母子|姐妹|兄弟|兄妹|姐弟|母女|父女|妹妹|姐姐|弟弟|哥哥|亲属)/.test(clean)) score += 3;
+  if (/(同盟|结盟|合作|联手|协助|约定合作|互相试探|试探|结伴|同行|并肩|交易|互助)/.test(clean)) score += 3;
+  if (/(敌对|追杀|血仇|深仇|仇敌|仇|对峙|冲突|死敌|通缉|追捕|盯上|不会放过|挑衅|宿敌|交锋|威压|硬撼)/.test(clean)) score += 3;
+  if (/(师徒|收徒|师父|师尊|师兄|师姐|导师|引路人|老师|指点|点拨|父子|母子|姐妹|兄弟|兄妹|姐弟|母女|父女|妹妹|姐姐|弟弟|哥哥|亲属|未婚妻|夫妻|道侣)/.test(clean)) score += 3;
+  if (/(切磋|较量|交手|比试|对决|旁观|注视|观察|好奇|审视|目光落在|收回目光|兴趣|赏识|敬畏|忌惮|眼神复杂)/.test(clean)) score += 3;
   if (/(帮助|保护|提醒|救|搭救|合作追查|共同)/.test(clean)) score += 2;
   return score;
 }
 
-function scoreRelationshipEvidence(entries = []) {
+function relationshipSignalScoreForPair(item = {}, entityA = '', entityB = '') {
+  if (!entityA || !entityB) return relationshipSignalScore(item?.snippet || '');
+  const { direct } = extractDirectPairClauses(item?.snippet || '', entityA, entityB, item?.source || '');
+  if (!direct.length) return 0;
+  return direct.reduce((best, clause) => Math.max(best, relationshipSignalScore(clause)), 0);
+}
+
+function scoreRelationshipEvidence(entries = [], entityA = '', entityB = '') {
   const uniqueBySource = (source) => new Set(entries.filter(item => item.source === source).map(item => item.relativePath || `${item.source}:${item.chapter}:${item.title}`)).size;
   const chapterCount = uniqueBySource('chapter');
   const structuredCount = uniqueBySource('setting') + uniqueBySource('spec') + uniqueBySource('project') + uniqueBySource('memory');
   const reviewCount = uniqueBySource('review');
   const outlineCount = uniqueBySource('outline');
-  const signalScore = entries.reduce((sum, item) => sum + relationshipSignalScore(item.snippet), 0);
+  const signalScore = entries.reduce((sum, item) => sum + relationshipSignalScoreForPair(item, entityA, entityB), 0);
   return chapterCount * 4 + structuredCount * 3 + reviewCount + Math.min(outlineCount, 1) + signalScore;
 }
 
@@ -2238,6 +2349,67 @@ export function retrieveNovelProjectMemories(projectRoot, options = {}) {
   const characterState = buildNovelCharacterStateContext(entries, chapter);
   return { passages, notices: [...notices, ...characterState.notices], characterState,
     promptBlock: [formatNovelMemoryEvidence(passages, notices), characterState.promptBlock].filter(Boolean).join('\n\n') };
+}
+
+export function inspectProjectChapterMemoryCoverage(projectRoot = '', options = {}) {
+  const root = normalizeLocalPath(projectRoot || '');
+  if (!root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+    throw new Error(`项目目录不存在：${root || projectRoot}`);
+  }
+  if (options.projectId) assertNovelProjectContentOwner(root, options);
+  const files = listLocalCompatibleProjectFiles(root);
+  const chapterNumbers = chapterNumberMapFromChapterSources(files.chapters);
+  const latestPerChapter = new Map();
+  for (const file of files.chapters) {
+    const chapter = chapterNumbers.get(file) || 0;
+    if (!Number.isInteger(chapter) || chapter < 1) continue;
+    let mtimeMs = 0;
+    try { mtimeMs = fs.statSync(file).mtimeMs; } catch {}
+    const existing = latestPerChapter.get(chapter);
+    if (!existing || mtimeMs > existing.mtimeMs || (mtimeMs === existing.mtimeMs && file.localeCompare(existing.file, 'zh-CN') > 0)) {
+      latestPerChapter.set(chapter, { chapter, file, mtimeMs });
+    }
+  }
+  const chapters = [...latestPerChapter.values()]
+    .sort((a, b) => a.chapter - b.chapter)
+    .map(({ chapter, file }) => {
+      const text = readTextIfExists(file);
+      return {
+        chapter,
+        title: titleFromTextOrFile(text, file),
+        filePath: file,
+        relativePath: relativeProjectPath(root, file),
+        characters: [...String(text || '').trim()].length
+      };
+    });
+
+  const memoryDir = path.join(root, '.writing-studio', 'memory');
+  assertSafeContainedPath(root, memoryDir, '项目记忆读取路径');
+  const settledSet = new Set();
+  if (fs.existsSync(memoryDir)) {
+    const stat = fs.lstatSync(memoryDir);
+    if (!stat.isSymbolicLink() && stat.isDirectory()) {
+      for (const file of collectTextFiles(memoryDir, 500)) {
+        assertSafeContainedPath(root, file, '项目记忆读取路径');
+        const memChapter = chapterNumberFromText(path.basename(file));
+        if (!Number.isInteger(memChapter) || memChapter < 1) continue;
+        const text = readTextIfExists(file);
+        if (!text || hasNovelMemoryChapterMismatch(text, memChapter)) continue;
+        settledSet.add(memChapter);
+      }
+    }
+  }
+  const settledChapters = [...settledSet].sort((a, b) => a - b);
+  const missingChapters = chapters.filter(item => !settledSet.has(item.chapter));
+  return {
+    projectPath: root,
+    totalChapters: chapters.length,
+    settledCount: settledChapters.length,
+    settledChapters,
+    missingCount: missingChapters.length,
+    missingChapters,
+    chapters
+  };
 }
 
 function buildLocalCompatibleContextPayload(projectRoot, projectInfo = {}, targetChapter = 0) {
@@ -2858,13 +3030,14 @@ export async function runWebnovelQuery(projectRoot, query = '', options = {}) {
         .map(name => {
           const pairEvidence = collectCompatiblePairEvidenceFromEntries(entries, effectiveEntity, name, targetChapter);
           if (!pairEvidence.length) return null;
-          const score = scoreRelationshipEvidence(pairEvidence);
-          const hasStrongChapterEvidence = pairEvidence.some(item => item.source === 'chapter' && relationshipSignalScore(item.snippet) >= 3);
-          const hasStructuredEvidence = pairEvidence.some(item => ['setting', 'spec', 'project', 'memory'].includes(item.source));
+          if (!hasDirectPairInteraction(pairEvidence, effectiveEntity, name)) return null;
+          const score = scoreRelationshipEvidence(pairEvidence, effectiveEntity, name);
+          const hasStrongChapterEvidence = pairEvidence.some(item => item.source === 'chapter' && relationshipSignalScoreForPair(item, effectiveEntity, name) >= 3);
+          const hasStructuredEvidence = pairEvidence.some(item => ['setting', 'spec', 'project', 'memory'].includes(item.source) && extractDirectPairClauses(item.snippet, effectiveEntity, name, item.source).direct.length > 0);
           if (score < 8 || (!hasStrongChapterEvidence && !hasStructuredEvidence)) return null;
           return {
             target: name,
-            relation: inferRelationshipLabelFromEvidence(pairEvidence),
+            relation: inferRelationshipLabelFromEvidence(pairEvidence, effectiveEntity, name),
             evidence: pairEvidence[0]?.snippet || '',
             sources: pairEvidence.slice(0, 3),
             _score: score
@@ -3272,6 +3445,98 @@ export async function buildWebnovelObsidianRelationshipOverview(projectRoot, opt
     relationshipCount: overviewPage.relationshipCount,
     characterCount: overviewPage.characterCount,
     markdown: overviewPage.markdown
+  };
+}
+
+export async function buildWebnovelRelationshipGraphData(projectRoot, options = {}) {
+  const normalizedProjectRoot = normalizeWebnovelProjectRoot(projectRoot);
+  const owner = assertWebnovelProjectGeneration(normalizedProjectRoot, options);
+  const scopedOptions = owner ? {
+    ...options,
+    projectId: owner.projectId,
+    projectIdentity: owner.projectIdentity
+  } : options;
+  const projectInfo = detectProjectInfo(normalizedProjectRoot) || {};
+  const latestChapter = Number(projectInfo.latestChapter || 0) || 1;
+  const requestedChapter = Number.parseInt(scopedOptions.chapter || '0', 10) || 0;
+  const targetChapter = requestedChapter > 0 ? requestedChapter : latestChapter;
+  const graph = await buildObsidianRelationshipGraph(normalizedProjectRoot, {
+    chapter: targetChapter,
+    entity: detectQueryEntity(scopedOptions.entity || '', scopedOptions.entity || ''),
+    seedEntities: scopedOptions.seedEntities || [],
+    projectId: scopedOptions.projectId || ''
+  });
+  assertWebnovelProjectGeneration(normalizedProjectRoot, scopedOptions);
+  const protagonist = resolveCompatibleProtagonistName(normalizedProjectRoot, null, { targetChapter });
+  const consolidated = new Map();
+  for (const edge of graph.edges) {
+    const pairKey = [edge.entity, edge.target].sort((a, b) => a.localeCompare(b, 'zh-CN')).join('<=>');
+    const relation = String(edge.relation || '关联').trim() || '关联';
+    const key = `${pairKey}::${relation}`;
+    if (!consolidated.has(key)) {
+      consolidated.set(key, {
+        id: `${edge.entity}__${edge.target}__${relation}`,
+        source: edge.entity,
+        target: edge.target,
+        relation,
+        bidirectional: false,
+        chapters: [...(edge.chapterRefs || [])],
+        weight: Math.max(1, (edge.sources || []).length),
+        evidence: String(edge.evidence || '').trim(),
+        sources: (edge.sources || []).slice(0, 6)
+      });
+      continue;
+    }
+    const existing = consolidated.get(key);
+    if (existing.source === edge.target && existing.target === edge.entity) {
+      existing.bidirectional = true;
+    }
+    existing.chapters = [...new Set([...existing.chapters, ...(edge.chapterRefs || [])])].sort((a, b) => a - b);
+    existing.weight = Math.max(existing.weight, (edge.sources || []).length);
+    const seenSnippets = new Set(existing.sources.map(item => `${item.relativePath}:${item.snippet}`));
+    for (const src of edge.sources || []) {
+      const sig = `${src.relativePath}:${src.snippet}`;
+      if (!seenSnippets.has(sig) && existing.sources.length < 8) {
+        seenSnippets.add(sig);
+        existing.sources.push(src);
+      }
+    }
+  }
+  const edges = [...consolidated.values()].sort((a, b) => b.weight - a.weight || a.source.localeCompare(b.source, 'zh-CN'));
+  const nodes = graph.entities.map(entity => {
+    const meta = graph.entityMeta?.[entity] || {};
+    const outgoingCount = graph.edges.filter(edge => edge.entity === entity).length;
+    const incomingCount = graph.edges.filter(edge => edge.target === entity).length;
+    const degree = edges.filter(edge => edge.source === entity || edge.target === entity).length;
+    return {
+      id: entity,
+      label: entity,
+      isProtagonist: Boolean(protagonist && entity === protagonist),
+      firstAppearanceChapter: meta.firstAppearanceChapter || 0,
+      mentionChapters: meta.mentionChapters || [],
+      matchCount: meta.matchCount || 0,
+      outgoingCount,
+      incomingCount,
+      degree,
+      summary: meta.summary || '',
+      evidence: (meta.evidence || []).slice(0, 5)
+    };
+  }).sort((a, b) => Number(b.isProtagonist) - Number(a.isProtagonist) || b.degree - a.degree || b.matchCount - a.matchCount || a.label.localeCompare(b.label, 'zh-CN'));
+  const relationTypes = [...new Set(edges.map(edge => edge.relation).filter(Boolean))];
+  return {
+    ok: nodes.length > 0,
+    fallback: nodes.length === 0,
+    error: nodes.length ? '' : '当前项目中暂未识别到可视化的人物关系网络，请先补充设定、章纲或正文。',
+    projectRoot: normalizedProjectRoot,
+    projectName: graph.projectName,
+    projectInfo,
+    chapter: targetChapter,
+    latestChapter,
+    protagonist,
+    source: projectInfo.compatibilityMode ? 'local-compatible' : 'webnovel-writer',
+    relationTypes,
+    nodes,
+    edges
   };
 }
 
@@ -4095,7 +4360,443 @@ export function listChapterDrafts(chapterDir, limit = 100, options = {}) {
     .sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))
     .slice(0, limit);
 }
-export {
+
+function collectAllChapterVersionMarkdownFiles(sourceRoots = [], containmentRoot = '') {
+  const results = [];
+  for (const root of sourceRoots) {
+    const scanRoot = path.resolve(root);
+    function visit(dir) {
+      if (!fs.existsSync(dir)) return;
+      assertSafeContainedPath(containmentRoot, dir, '章节版本扫描路径');
+      if (path.resolve(dir) !== scanRoot && isNestedNovelContentBoundary(dir)) return;
+      const entries = fs.readdirSync(dir, { withFileTypes: true })
+        .filter(entry => !entry.name.startsWith('.')
+          && entry.name !== 'node_modules'
+          && !(entry.isDirectory() && isArchivedContentDirectoryName(entry.name)));
+      const superseded = supersededChapterDrafts(scanRoot, dir, entries);
+      for (const entry of entries) {
+        const fullPath = path.join(dir, entry.name);
+        assertSafeContainedPath(containmentRoot, fullPath, '章节版本扫描路径');
+        if (entry.isDirectory()) {
+          visit(fullPath);
+        } else if (entry.isFile() && path.extname(entry.name).toLowerCase() === '.md') {
+          results.push({ filePath: fullPath, dir, fileName: entry.name, supersededByMeta: superseded.has(entry.name) });
+        }
+      }
+    }
+    visit(root);
+  }
+  return results;
+}
+
+export function listProjectChapterVersions(chapterDir, options = {}) {
+  const projectPath = String(options.projectPath || '').trim();
+  const projectId = String(options.projectId || '').trim();
+  if (!projectPath || !projectId) throw new Error('查看章节版本必须提供当前项目路径和 UUID');
+  const scope = resolveChapterProjectSaveScope(chapterDir, {
+    saveRootDir: options.saveRootDir || options.rootPath || projectPath,
+    projectPath,
+    projectId
+  });
+  if (!scope.namespaced) {
+    assertNovelProjectContentOwner(scope.projectRoot, {
+      projectId: scope.projectId,
+      projectIdentity: scope.projectIdentity
+    });
+  }
+  const containmentRoot = scope.namespaced ? scope.baseRoot : (scope.projectRoot || scope.root);
+  assertSafeContainedPath(containmentRoot, scope.root, '章节版本目录');
+  if (!fs.existsSync(scope.root)) {
+    return { root: scope.root, totalChapters: 0, totalVersions: 0, supersededCount: 0, chapters: [] };
+  }
+  let sourceRoots;
+  try {
+    sourceRoots = resolveExistingChapterSourceRoots(scope);
+  } catch {
+    return { root: scope.root, totalChapters: 0, totalVersions: 0, supersededCount: 0, chapters: [] };
+  }
+
+  const metaByFileKey = new Map();
+  for (const metaPath of collectChapterMetaFiles(scope.root)) {
+    assertSafeContainedPath(containmentRoot, metaPath, '章节版本元数据路径');
+    const record = readJsonIfExists(metaPath);
+    if (!record?.filePath) continue;
+    if (scope.projectId && record.projectId && String(record.projectId).trim().toLowerCase() !== scope.projectId) continue;
+    const key = chapterFilePathKey(canonicalExistingLocalPath(record.filePath));
+    const prev = metaByFileKey.get(key);
+    if (!prev || String(record.savedAt || '') >= String(prev.savedAt || '')) {
+      metaByFileKey.set(key, { ...record, metaPath });
+    }
+  }
+
+  const mdItems = collectAllChapterVersionMarkdownFiles(sourceRoots, containmentRoot);
+  const byChapter = new Map();
+  for (const item of mdItems) {
+    const stat = fs.statSync(item.filePath);
+    const content = fs.readFileSync(item.filePath, 'utf8');
+    const meta = metaByFileKey.get(chapterFilePathKey(canonicalExistingLocalPath(item.filePath))) || null;
+    const chapterNum = Number.parseInt(meta?.chapterNumber ?? '', 10)
+      || chapterNumberFromPathOrText(item.filePath, content)
+      || 0;
+    const groupKey = chapterNum > 0 ? `ch:${chapterNum}` : `dir:${chapterFilePathKey(item.dir)}`;
+    if (!byChapter.has(groupKey)) {
+      byChapter.set(groupKey, {
+        chapterNumber: chapterNum,
+        title: meta?.title || (chapterNum > 0 ? `第${String(chapterNum).padStart(3, '0')}章` : path.basename(item.dir)),
+        versions: []
+      });
+    }
+    byChapter.get(groupKey).versions.push({
+      id: meta?.id || item.fileName,
+      filePath: item.filePath,
+      relativePath: path.relative(scope.root, item.filePath),
+      metaPath: meta?.metaPath || '',
+      fileName: item.fileName,
+      savedAt: meta?.savedAt || new Date(stat.mtimeMs).toISOString(),
+      mtimeMs: stat.mtimeMs,
+      characters: [...content.trim()].length,
+      publicationStatus: String(meta?.publicationStatus || meta?.publicationAssessment?.status || ''),
+      supersededByMeta: item.supersededByMeta,
+      preview: preview(content, 120)
+    });
+  }
+
+  const chapters = [];
+  let totalVersions = 0;
+  let supersededCount = 0;
+  for (const group of byChapter.values()) {
+    group.versions.sort((a, b) => {
+      if (a.supersededByMeta !== b.supersededByMeta) return a.supersededByMeta ? 1 : -1;
+      const timeDiff = String(b.savedAt).localeCompare(String(a.savedAt));
+      if (timeDiff !== 0) return timeDiff;
+      return b.mtimeMs - a.mtimeMs;
+    });
+    const versions = group.versions.map((ver, index) => {
+      const isLatest = index === 0;
+      const { mtimeMs, supersededByMeta, ...rest } = ver;
+      return { ...rest, isLatest };
+    });
+    const groupSuperseded = Math.max(0, versions.length - 1);
+    totalVersions += versions.length;
+    supersededCount += groupSuperseded;
+    chapters.push({
+      chapterNumber: group.chapterNumber,
+      title: group.title,
+      latestFilePath: versions[0]?.filePath || '',
+      versionCount: versions.length,
+      supersededCount: groupSuperseded,
+      versions
+    });
+  }
+  chapters.sort((a, b) => a.chapterNumber - b.chapterNumber || a.title.localeCompare(b.title, 'zh-CN'));
+  return {
+    root: scope.root,
+    totalChapters: chapters.length,
+    totalVersions,
+    supersededCount,
+    chapters
+  };
+}
+
+export function restoreProjectChapterVersion(chapterDir, options = {}) {
+  const projectPath = String(options.projectPath || '').trim();
+  const projectId = String(options.projectId || '').trim();
+  const targetFile = normalizeLocalPath(options.filePath || '');
+  if (!projectPath || !projectId || !targetFile) {
+    throw new Error('回滚章节版本必须提供项目身份与目标文件路径');
+  }
+  const listing = listProjectChapterVersions(chapterDir, options);
+  const targetKey = chapterFilePathKey(targetFile);
+  let matchedChapter = null;
+  let matchedVersion = null;
+  for (const chapter of listing.chapters) {
+    const found = chapter.versions.find(ver => chapterFilePathKey(ver.filePath) === targetKey);
+    if (found) {
+      matchedChapter = chapter;
+      matchedVersion = found;
+      break;
+    }
+  }
+  if (!matchedVersion) {
+    throw new Error('未在当前项目的章节版本中找到该历史稿件');
+  }
+  const content = fs.readFileSync(matchedVersion.filePath, 'utf8');
+  if (matchedVersion.isLatest) {
+    return {
+      restored: matchedVersion,
+      content,
+      characters: [...content.trim()].length,
+      alreadyLatest: true
+    };
+  }
+  const saved = saveChapterDraft(chapterDir, {
+    title: matchedChapter.title || `第${String(matchedChapter.chapterNumber || 1).padStart(3, '0')}章`,
+    chapterNumber: matchedChapter.chapterNumber ? String(matchedChapter.chapterNumber) : '',
+    genre: 'novel',
+    saveRootDir: options.saveRootDir || options.rootPath || projectPath,
+    projectPath,
+    projectId,
+    sourceProjectId: projectId,
+    content
+  });
+  return {
+    restored: saved,
+    sourceVersion: matchedVersion,
+    content,
+    characters: [...content.trim()].length,
+    alreadyLatest: false
+  };
+}
+
+export function pruneSupersededChapterVersions(chapterDir, options = {}) {
+  const projectPath = String(options.projectPath || '').trim();
+  const projectId = String(options.projectId || '').trim();
+  if (!projectPath || !projectId) throw new Error('归档旧草稿必须提供当前项目路径和 UUID');
+  const scope = resolveChapterProjectSaveScope(chapterDir, {
+    saveRootDir: options.saveRootDir || options.rootPath || projectPath,
+    projectPath,
+    projectId
+  });
+  if (!scope.namespaced) {
+    assertNovelProjectContentOwner(scope.projectRoot, {
+      projectId: scope.projectId,
+      projectIdentity: scope.projectIdentity
+    });
+  }
+  const listing = listProjectChapterVersions(chapterDir, options);
+  const filterChapter = options.chapterNumber ? Number.parseInt(options.chapterNumber, 10) : 0;
+  const containmentRoot = scope.namespaced ? scope.baseRoot : (scope.projectRoot || scope.root);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const archiveRoot = path.join(scope.root, '归档', '旧草稿', stamp);
+  assertSafeContainedPath(containmentRoot, archiveRoot, '旧草稿归档路径');
+
+  const archived = [];
+  for (const chapter of listing.chapters) {
+    if (filterChapter > 0 && chapter.chapterNumber !== filterChapter) continue;
+    for (const ver of chapter.versions) {
+      if (ver.isLatest) continue;
+      const destMd = path.join(archiveRoot, ver.relativePath);
+      assertSafeContainedPath(containmentRoot, ver.filePath, '待归档旧草稿路径');
+      assertSafeContainedPath(containmentRoot, destMd, '旧草稿归档目标路径');
+      fs.mkdirSync(path.dirname(destMd), { recursive: true });
+      fs.renameSync(ver.filePath, destMd);
+      let archivedMetaPath = '';
+      if (ver.metaPath && fs.existsSync(ver.metaPath)) {
+        const metaRel = path.relative(scope.root, ver.metaPath);
+        const destMeta = path.join(archiveRoot, metaRel);
+        assertSafeContainedPath(containmentRoot, ver.metaPath, '待归档旧元数据路径');
+        assertSafeContainedPath(containmentRoot, destMeta, '旧元数据归档目标路径');
+        fs.mkdirSync(path.dirname(destMeta), { recursive: true });
+        fs.renameSync(ver.metaPath, destMeta);
+        archivedMetaPath = destMeta;
+      }
+      archived.push({
+        chapterNumber: chapter.chapterNumber,
+        fileName: ver.fileName,
+        fromPath: ver.filePath,
+        archivePath: destMd,
+        archivedMetaPath
+      });
+    }
+  }
+  return {
+    archivedCount: archived.length,
+    archiveRoot: archived.length ? archiveRoot : '',
+    archived,
+    listingAfter: listProjectChapterVersions(chapterDir, options)
+  };
+}
+function lookupSpecChapterTitle(projectRoot = '', chapterNumber = 0) {
+  const num = Number(chapterNumber || 0);
+  if (!projectRoot || num <= 0) return '';
+  const padded = String(num).padStart(3, '0');
+  const candidates = [
+    path.join(projectRoot, '规格', `第${padded}章.yaml`),
+    path.join(projectRoot, '规格', `第${padded}章.yml`),
+    path.join(projectRoot, '规格', `第${num}章.yaml`),
+    path.join(projectRoot, 'specs', `chapter-${padded}.yaml`)
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      assertSafeContainedPath(projectRoot, candidate, '章节规格标题路径');
+      const raw = fs.readFileSync(candidate, 'utf8');
+      const match = raw.match(/(?:^|\n)\s*(?:章节名|章节标题|标题|title)\s*[：:]\s*["'「『《]?([^"'\n」』》]+)["'」』》]?/);
+      const name = String(match?.[1] || '').trim();
+      if (name) return `第${padded}章 ${name}`;
+    } catch {}
+  }
+  return '';
+}
+
+export function exportProjectBook(projectRoot = '', options = {}) {
+  const normalizedInput = normalizeLocalPath(projectRoot || '');
+  if (!normalizedInput || !fs.existsSync(normalizedInput) || !fs.statSync(normalizedInput).isDirectory()) {
+    throw new Error(`项目目录不存在：${normalizedInput || projectRoot}`);
+  }
+  const root = canonicalExistingLocalPath(normalizedInput);
+  const projectId = String(options.projectId || '').trim().toLowerCase();
+  if (projectId) {
+    assertNovelProjectContentOwner(root, { projectId, projectIdentity: options.projectIdentity || '' });
+  }
+  const projectInfo = detectProjectInfo(root) || {};
+  const format = String(options.format || 'txt').trim().toLowerCase();
+  if (!BOOK_EXPORT_FORMATS[format]) {
+    throw new Error(`不支持的导出格式：${options.format}（仅支持 txt / md / epub）`);
+  }
+
+  let latestFiles = [];
+  if (projectId) {
+    const versionListing = listProjectChapterVersions(options.chapterDir || root, {
+      projectPath: root,
+      projectId,
+      saveRootDir: options.saveRootDir || root
+    });
+    latestFiles = (versionListing.chapters || [])
+      .filter(ch => ch.latestFilePath && fs.existsSync(ch.latestFilePath))
+      .map(ch => ({
+        chapter: Number(ch.chapterNumber || 0),
+        titleHint: ch.title || '',
+        filePath: ch.latestFilePath,
+        relativePath: path.relative(root, ch.latestFilePath)
+      }));
+  }
+  if (!latestFiles.length) {
+    const files = listLocalCompatibleProjectFiles(root);
+    const chapterNumbers = chapterNumberMapFromChapterSources(files.chapters);
+    const selected = selectLatestCompatibleChapterFiles(files.chapters, chapterNumbers);
+    latestFiles = selected.map((filePath, index) => ({
+      chapter: Number(chapterNumbers.get(filePath) || (index + 1)),
+      titleHint: '',
+      filePath,
+      relativePath: path.relative(root, filePath)
+    }));
+  }
+
+  const allChapters = latestFiles
+    .map((item, idx) => {
+      assertSafeContainedPath(root, item.filePath, '整本导出章节路径');
+      const raw = fs.readFileSync(item.filePath, 'utf8');
+      const enrichedHint = (!item.titleHint || /^第\s*\d+\s*章$/.test(item.titleHint.trim()))
+        ? (lookupSpecChapterTitle(root, item.chapter || (idx + 1)) || item.titleHint)
+        : item.titleHint;
+      const cleaned = cleanChapterForBookExport(raw, item.chapter || (idx + 1), enrichedHint);
+      if (/^第\s*[0-9０-９一二三四五六七八九十百千零〇两]+\s*章$/.test(cleaned.title)) {
+        const specTitle = lookupSpecChapterTitle(root, cleaned.chapter);
+        if (specTitle) cleaned.title = specTitle;
+      }
+      return {
+        ...cleaned,
+        relativePath: item.relativePath
+      };
+    })
+    .filter(ch => ch.body.length > 0)
+    .sort((a, b) => a.chapter - b.chapter || a.relativePath.localeCompare(b.relativePath, 'zh-CN'));
+
+  if (!allChapters.length) {
+    throw new Error('当前项目中尚未找到可导出的已保存章节正文。');
+  }
+
+  const fromChapter = Number.parseInt(options.fromChapter || '', 10) || 0;
+  const toChapter = Number.parseInt(options.toChapter || '', 10) || 0;
+  const chapters = allChapters.filter(ch => {
+    if (fromChapter > 0 && ch.chapter < fromChapter) return false;
+    if (toChapter > 0 && ch.chapter > toChapter) return false;
+    return true;
+  });
+  if (!chapters.length) {
+    throw new Error(`指定章节范围（第 ${fromChapter || 1} 章至第 ${toChapter || '末'} 章）内没有可导出的正文。`);
+  }
+
+  const title = String(options.title || projectInfo.projectName || path.basename(root)).trim() || '未命名小说';
+  const author = String(options.author || '').trim();
+  const exportedAt = new Date().toISOString();
+  const totalChars = chapters.reduce((sum, ch) => sum + Number(ch.charCount || 0), 0);
+  const minCh = chapters[0]?.chapter || 1;
+  const maxCh = chapters[chapters.length - 1]?.chapter || chapters.length;
+  const isPartial = chapters.length < allChapters.length;
+  const rangeTag = isPartial ? `第${minCh}-${maxCh}章` : `全${chapters.length}章`;
+
+  const chapterSummaries = chapters.map(ch => ({
+    chapter: ch.chapter,
+    title: ch.title,
+    charCount: ch.charCount,
+    relativePath: ch.relativePath
+  }));
+
+  if (options.preview === true) {
+    const spec = BOOK_EXPORT_FORMATS[format];
+    const safeBase = sanitizeBookExportFilename(title, 'novel');
+    return {
+      ok: true,
+      preview: true,
+      projectRoot: root,
+      title,
+      author,
+      format,
+      ext: spec.ext,
+      mime: spec.mime,
+      filename: `${safeBase}-${rangeTag}.${spec.ext}`,
+      chapterCount: chapters.length,
+      totalChaptersAvailable: allChapters.length,
+      fromChapter: minCh,
+      toChapter: maxCh,
+      totalChars,
+      exportedAt,
+      savedPath: '',
+      savedRelativePath: '',
+      chapters: chapterSummaries
+    };
+  }
+
+  const artifact = buildBookExportArtifact({
+    title,
+    author,
+    chapters,
+    exportedAt,
+    rangeTag
+  }, format);
+
+  let savedPath = '';
+  let savedRelativePath = '';
+  if (options.saveToProject === true) {
+    const exportDir = path.join(root, '导出');
+    const outPath = path.join(exportDir, artifact.filename);
+    assertSafeContainedPath(root, exportDir, '整本导出目录');
+    assertSafeContainedPath(root, outPath, '整本导出文件');
+    fs.mkdirSync(exportDir, { recursive: true });
+    fs.writeFileSync(outPath, artifact.buffer);
+    savedPath = outPath;
+    savedRelativePath = path.relative(root, outPath);
+  }
+
+  return {
+    ok: true,
+    preview: false,
+    projectRoot: root,
+    title,
+    author,
+    format: artifact.format,
+    ext: artifact.ext,
+    mime: artifact.mime,
+    filename: artifact.filename,
+    byteLength: artifact.byteLength,
+    chapterCount: chapters.length,
+    totalChaptersAvailable: allChapters.length,
+    fromChapter: minCh,
+    toChapter: maxCh,
+    totalChars,
+    exportedAt,
+    savedPath,
+    savedRelativePath,
+    chapters: chapterSummaries,
+    buffer: artifact.buffer
+  };
+}
+
+export { BOOK_EXPORT_FORMATS };
+
+export {
   readHermesCurrentModelProfile,
   normalizeNovelWorkflowPreferencesConfig,
   normalizeModelProfilesConfig,
@@ -4103,6 +4804,9 @@ export function listChapterDrafts(chapterDir, limit = 100, options = {}) {
   selectModelProfile,
   removeModelProfile,
   reorderModelProfiles,
+  STAGE_MODEL_ROUTE_KEYS,
+  updateStageModelRoutes,
+  resolveStageModelConfig,
   validateOpenAICompatibleConfig,
   discoverOpenAICompatibleModels,
   formatLLMApiError,

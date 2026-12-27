@@ -10,6 +10,7 @@ import {
   buildNovelContinuationPrompt,
   canonicalProjectPathIdentity,
   ensureNovelProjectOwner,
+  inspectProjectChapterMemoryCoverage,
   loadSelectedWritingSkillInstructions,
   mergeNovelContinuation,
   normalizeLocalPath,
@@ -24,6 +25,7 @@ import {
   applyNovelSceneRepairs,
   buildNovelSceneRepairPlan,
   buildNovelRevisionVerificationPrompt,
+  buildSceneLevelExpansionGuidance,
   buildTargetedNovelRevisionPrompt,
   mergeNovelReaderReview,
   reviewNovelAsReader,
@@ -421,6 +423,13 @@ export function buildNovelPipelineStagePrompt(pipeline = {}, options = {}) {
   const revisionBaseText = previousRevisionProse || pipeline.stages?.draft?.output;
   const revisionBaseLabel = previousRevisionProse ? '上轮返修稿' : '初稿';
   const revisionLength = stage === 'revision' ? novelTargetStatus(revisionBaseText, pipeline.targetLength) : null;
+  const revisionSceneExpansion = stage === 'revision' && revisionLength?.characters < revisionLength?.minimum
+    ? buildSceneLevelExpansionGuidance(
+      pipeline.stages?.outline?.output || '',
+      revisionLength,
+      previousRevision?.publicationAssessment?.sceneAssessment || null
+    )
+    : '';
   const revisionLengthBlock = revisionLength?.target > 0
     ? `\n\n# 本次返修的篇幅要求\n你改写的最终正文必须落在 ${revisionLength.minimum}—${revisionLength.maximum} 字符之间，目标 ${revisionLength.target} 字符。`
       + (revisionLength.characters < revisionLength.minimum
@@ -428,6 +437,7 @@ export function buildNovelPipelineStagePrompt(pipeline = {}, options = {}) {
         : revisionLength.characters > revisionLength.maximum
           ? `${revisionBaseLabel} ${revisionLength.characters} 字符，超出上限 ${revisionLength.characters - revisionLength.maximum} 字符：删到 ${revisionLength.maximum} 字符以内，且不删章末钩子与必要交接。`
           : `${revisionBaseLabel} ${revisionLength.characters} 字符已在区间内：改动后的删减不得超过 ${revisionLength.characters - revisionLength.minimum} 字符，补写不得超过 ${revisionLength.maximum - revisionLength.characters} 字符。`)
+      + (revisionSceneExpansion ? `\n\n${revisionSceneExpansion}` : '')
     : '';
   const skillInstructions = [
     API_STAGE_PROTOCOLS[stage],
@@ -1212,9 +1222,10 @@ export async function executeNovelPipelineStage(pipeline = {}, options = {}) {
     } else {
       let revisionPasses = 1;
       let rejectedRepair = null;
+      const verifyModelCall = typeof options.reviewModelCall === 'function' ? options.reviewModelCall : options.modelCall;
       const previousIssues = hasCurrentNovelPipelineStageArtifactProvenance(pipeline, 'revision')
         ? pipeline.stages.revision.publicationAssessment?.issues || [] : [];
-      let assessment = await assessPipelineRevision(pipeline, built, output, options.modelCall, revisionPasses, previousIssues, options.readerReview === true);
+      let assessment = await assessPipelineRevision(pipeline, built, output, verifyModelCall, revisionPasses, previousIssues, options.readerReview === true);
       const before = assessment.proseReport;
       const { length, reasonCodes } = assessment.publicationAssessment;
       const hasMeasuredDefect = length.needsContinuation || length.exceedsMaximum || before.rhythm?.passes === false;
@@ -1260,7 +1271,7 @@ export async function executeNovelPipelineStage(pipeline = {}, options = {}) {
             } else {
               output = targetedValidation.normalizedOutput;
               revisionPasses = 2;
-              assessment = await assessPipelineRevision(pipeline, built, output, options.modelCall, revisionPasses, assessment.verification.issues, options.readerReview === true);
+              assessment = await assessPipelineRevision(pipeline, built, output, verifyModelCall, revisionPasses, assessment.verification.issues, options.readerReview === true);
             }
           } else {
             warning = [warning, `最后一次定向返修输出无效：${targetedValidation.problems.join('；')}`]
@@ -1687,6 +1698,176 @@ export function updateNovelPipelineRhythmProfile(pipeline = {}, rhythmProfile = 
   return next;
 }
 
+export function updateNovelPipelineRevisionOutput(pipeline = {}, rawOutput = '', options = {}) {
+  if (['running', 'completed'].includes(pipeline.status) || pipeline.stages?.settle?.status === 'completed') {
+    throw Object.assign(new Error('执行中或已完成沉淀的流水线不能微调返修正文'), {
+      statusCode: 409,
+      code: 'NOVEL_PIPELINE_BUSY'
+    });
+  }
+  if (!hasCurrentNovelPipelineStageArtifactProvenance(pipeline, 'revision')) {
+    throw Object.assign(new Error('返修产物来源已过期或尚未生成，无法微调返修正文'), {
+      statusCode: 409,
+      code: 'NOVEL_REVISION_PROVENANCE_STALE'
+    });
+  }
+  if (pipeline.stages?.revision?.persistencePending) {
+    throw Object.assign(new Error('返修正文尚未保存，请先重试保存后再编辑'), {
+      statusCode: 409,
+      code: 'NOVEL_REVISION_PERSISTENCE_PENDING'
+    });
+  }
+  const projectPath = String(pipeline.projectPath || pipeline.inputSnapshot?.projectPath || '').trim();
+  if (projectPath) assertCurrentPipelineProjectIdentity(pipeline, projectPath);
+  const output = String(rawOutput ?? '').replace(/\r\n?/g, '\n').trim();
+  if (!output) {
+    throw Object.assign(new Error('微调后的返修正文不能为空'), { statusCode: 400 });
+  }
+  if ([...output].length > 200_000) {
+    throw Object.assign(new Error('微调后的返修正文超过 200,000 字上限'), { statusCode: 400 });
+  }
+  const previousOutput = String(pipeline.stages?.revision?.output || '');
+  const changed = output !== previousOutput;
+  const next = clone(pipeline);
+  const editedAt = nowIso();
+  next.stages.revision.output = output;
+  next.stages.revision.manualEdit = {
+    editedAt,
+    previousCharacters: [...previousOutput].length,
+    characters: [...output].length,
+    editCount: Number(pipeline.stages?.revision?.manualEdit?.editCount || 0) + (changed ? 1 : 0),
+    note: String(options.note || '').trim().slice(0, 200)
+  };
+  if (changed) {
+    next.stages.revision.chapterSave = null;
+    next.stages.revision.chapterSaves = [];
+    delete next.stages.revision.manualAdoption;
+    const previousAssessment = pipeline.stages?.revision?.publicationAssessment;
+    const previousQuality = revisionQualityBlockingIssues(previousAssessment);
+    const otherBlocks = (pipeline.blockingIssues || []).filter(message => !previousQuality.includes(message));
+    const editedAssessment = {
+      ...unassessedNovelPublicationAssessment(),
+      retryable: true,
+      reasonCodes: ['manual_edit_unverified'],
+      revisionPasses: Math.max(1, Number(previousAssessment?.revisionPasses || 1)),
+      issues: clone(Array.isArray(previousAssessment?.issues) ? previousAssessment.issues : []),
+      length: novelTargetStatus(output, pipeline.targetLength || pipeline.inputSnapshot?.targetLength),
+      verification: {
+        valid: false,
+        attempts: 0,
+        summary: '正文已人工微调，请点击「重新语义复审」核验修改效果，或点击「人工采纳并继续沉淀」。',
+        nextActions: ['点击「重新语义复审」验证人工修改', '或点击「人工采纳并继续沉淀」直接执行第 7 步沉淀']
+      }
+    };
+    next.stages.revision.publicationAssessment = editedAssessment;
+    const blocks = [...otherBlocks, ...revisionQualityBlockingIssues(editedAssessment)];
+    next.stages.revision.status = 'blocked';
+    next.blocked = true;
+    next.blockingIssues = blocks;
+    next.currentStage = pipeline.status === 'stopped' ? '' : 'revision';
+    next.nextStage = 'revision';
+    next.status = pipeline.status === 'stopped' ? 'stopped' : 'blocked';
+  }
+  next.updatedAt = editedAt;
+  return next;
+}
+
+export function adoptNovelPipelineRevision(pipeline = {}, options = {}) {
+  if (['running', 'completed'].includes(pipeline.status) || pipeline.stages?.settle?.status === 'completed') {
+    throw Object.assign(new Error('执行中或已完成沉淀的流水线不能重复采纳'), {
+      statusCode: 409,
+      code: 'NOVEL_PIPELINE_BUSY'
+    });
+  }
+  if (!hasCurrentNovelPipelineStageArtifactProvenance(pipeline, 'revision')) {
+    throw Object.assign(new Error('返修产物来源已过期或尚未生成，无法采纳'), {
+      statusCode: 409,
+      code: 'NOVEL_REVISION_PROVENANCE_STALE'
+    });
+  }
+  if (pipeline.stages?.revision?.persistencePending) {
+    throw Object.assign(new Error('返修正文尚未保存，请先重试保存后再采纳'), {
+      statusCode: 409,
+      code: 'NOVEL_REVISION_PERSISTENCE_PENDING'
+    });
+  }
+  const projectPath = String(pipeline.projectPath || pipeline.inputSnapshot?.projectPath || '').trim();
+  if (projectPath) assertCurrentPipelineProjectIdentity(pipeline, projectPath);
+  const artifacts = eligiblePredecessorArtifacts(pipeline, 'revision');
+  assertCompletePredecessorArtifactChain('revision', artifacts);
+
+  let working = pipeline;
+  if (typeof options.output === 'string') {
+    const normalizedIncoming = options.output.replace(/\r\n?/g, '\n').trim();
+    if (!normalizedIncoming) {
+      throw Object.assign(new Error('采纳的返修正文不能为空'), { statusCode: 400 });
+    }
+    if (normalizedIncoming !== String(pipeline.stages?.revision?.output || '')) {
+      working = updateNovelPipelineRevisionOutput(pipeline, normalizedIncoming, { note: options.reason });
+    }
+  }
+  const revisionOutput = String(working.stages?.revision?.output || '').trim();
+  if (!revisionOutput) {
+    throw Object.assign(new Error('当前流水线没有可采纳的返修正文'), { statusCode: 400 });
+  }
+
+  const next = clone(working);
+  const adoptedAt = nowIso();
+  const reason = String(options.reason || '作者人工确认采纳当前返修稿并继续沉淀').trim().slice(0, 200);
+  const overriddenBlockingIssues = [...(working.blockingIssues || [])];
+  const baseAssessment = next.stages.revision.publicationAssessment && typeof next.stages.revision.publicationAssessment === 'object'
+    ? clone(next.stages.revision.publicationAssessment)
+    : unassessedNovelPublicationAssessment();
+  baseAssessment.manualOverride = {
+    adopted: true,
+    adoptedAt,
+    reason,
+    overriddenBlockingIssues
+  };
+  next.stages.revision.publicationAssessment = baseAssessment;
+  next.stages.revision.manualAdoption = {
+    adoptedAt,
+    reason,
+    overriddenBlockingIssues,
+    assessmentStatusAtAdoption: String(baseAssessment.status || 'unassessed')
+  };
+  next.stages.revision.status = 'completed';
+  next.stages.revision.error = '';
+  next.stages.revision.errorCode = '';
+  next.blocked = false;
+  next.blockingIssues = [];
+  next.currentStage = '';
+  next.nextStage = 'settle';
+  next.status = 'pending';
+  next.stopRequested = false;
+  next.updatedAt = adoptedAt;
+
+  const autoSave = next.inputSnapshot?.autoSaveChapter === true || next.serialBatch?.autoSave === true;
+  const existingSavePath = String(next.stages.revision.chapterSave?.filePath || '').trim();
+  const alreadySavedSameProse = Boolean(existingSavePath)
+    && fs.existsSync(existingSavePath)
+    && fs.readFileSync(existingSavePath, 'utf8') === revisionOutput;
+  if (autoSave && !alreadySavedSameProse && options.persistChapter !== false) {
+    const chapterSave = saveChapterDraft(options.defaultChapterDir || '', {
+      title: `第${pipelineChapterLabel(next)}章`,
+      chapterNumber: next.chapterNumber || next.inputSnapshot?.chapterNumber || '',
+      genre: 'novel',
+      saveRootDir: next.chapterSaveRoot || next.inputSnapshot?.chapterSaveRoot || next.projectPath || next.inputSnapshot?.projectPath || '',
+      projectPath: next.projectPath || next.inputSnapshot?.projectPath || '',
+      projectId: next.projectId || next.inputSnapshot?.projectId || '',
+      sourceProjectId: next.projectId || next.inputSnapshot?.projectId || '',
+      content: revisionOutput,
+      publicationAssessment: next.stages.revision.publicationAssessment
+    });
+    next.stages.revision.chapterSave = chapterSave;
+    next.stages.revision.chapterSaves = [
+      ...(next.stages.revision.chapterSaves || []),
+      chapterSave
+    ];
+  }
+  return next;
+}
+
 export function updateNovelPipelineChapterSaveRoot(pipeline = {}, root = '', options = {}) {
   if (['running', 'completed'].includes(pipeline.status)) throw new Error('执行中或已完成的流水线不能修改保存目录');
   assertCurrentPipelineProjectIdentity(pipeline, pipeline.projectPath || pipeline.inputSnapshot?.projectPath || '');
@@ -1768,6 +1949,169 @@ function countProjectMemoryEntries(directory) {
     }
   }
   return { files, directories };
+}
+
+export async function backfillProjectChapterMemories(projectPath = '', options = {}) {
+  const root = normalizeLocalPath(projectPath || '');
+  if (!root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
+    throw new Error(`项目目录不存在：${root || projectPath}`);
+  }
+  if (typeof options.modelCall !== 'function') {
+    throw new Error('缺少沉淀回填模型调用器');
+  }
+  const projectId = String(options.projectId || '').trim().toLowerCase();
+  const projectIdentity = String(options.projectIdentity || '').trim()
+    || (projectId ? `${canonicalProjectPathIdentity(root)}#${projectId}` : '');
+  if (projectId) assertNovelProjectContentOwner(root, { projectId, projectIdentity });
+
+  const initialCoverage = inspectProjectChapterMemoryCoverage(root, { projectId, projectIdentity });
+  const requestedSet = Array.isArray(options.chapters) && options.chapters.length
+    ? new Set(options.chapters.map(value => Number.parseInt(value, 10)).filter(n => Number.isInteger(n) && n > 0))
+    : null;
+  const maxChapters = Math.max(1, Math.min(20, Number.parseInt(options.maxChapters ?? '10', 10) || 10));
+  const targets = initialCoverage.missingChapters
+    .filter(item => !requestedSet || requestedSet.has(item.chapter))
+    .slice(0, maxChapters);
+
+  const memoryDir = path.join(root, '.writing-studio', 'memory');
+  const studioDir = path.join(root, '.writing-studio');
+  assertSafeContainedPath(root, studioDir, '项目记忆容器路径');
+  assertSafeContainedPath(root, memoryDir, '项目记忆目录路径');
+  if (fs.existsSync(memoryDir)) {
+    const stat = fs.lstatSync(memoryDir);
+    if (stat.isSymbolicLink() || !stat.isDirectory()) {
+      throw new Error('项目历史记忆目录不是安全的本地目录');
+    }
+  }
+
+  const requiredSkills = STAGE_SKILLS.settle;
+  const skillBundle = loadSelectedWritingSkillInstructions(requiredSkills, options.discoveredSkills || [], {
+    allowedNames: requiredSkills
+  });
+  const apiBundle = loadNovelApiSkillAdapters(requiredSkills, {
+    adapterDir: options.apiSkillAdapterDir
+  });
+
+  const backfilled = [];
+  const failed = [];
+  for (const item of targets) {
+    try {
+      if (projectId) assertNovelProjectContentOwner(root, { projectId, projectIdentity });
+      assertSafeContainedPath(root, item.filePath, '历史章节读取路径');
+      const prose = fs.readFileSync(item.filePath, 'utf8').replace(/\r\n?/g, '\n').trim();
+      if (!prose) {
+        failed.push({ chapter: item.chapter, title: item.title, relativePath: item.relativePath, error: '章节正文为空' });
+        continue;
+      }
+      const chapterLabel = formatChapterNumberLabel(item.chapter, String(item.chapter));
+      const now = options.now || nowIso();
+      const backfillId = `pipeline-backfill-ch${chapterLabel}-${now.replace(/[:.]/g, '-')}-${crypto.randomBytes(2).toString('hex')}`;
+      const syntheticPipeline = {
+        id: backfillId,
+        projectPath: root,
+        projectId,
+        projectIdentity,
+        chapterNumber: String(item.chapter),
+        inputSnapshot: {
+          projectPath: root,
+          projectId,
+          projectIdentity,
+          chapterNumber: String(item.chapter)
+        }
+      };
+
+      const retrieved = retrieveNovelProjectMemories(root, {
+        projectId,
+        projectIdentity,
+        chapter: item.chapter,
+        query: prose.slice(0, 1200)
+      });
+      const identityHints = retrieved.characterState?.identityHints || [];
+      const identityBlock = identityHints.length
+        ? `\n# 仅供复用的历史名称\n以下仅用于保持同一人物的事实名一致，可通过 previousKey 引用；不包含有效知情状态。本章状态仍须有最终正文证据。\n${identityHints.map(hint => JSON.stringify(hint)).join('\n')}`
+        : '';
+      const alignmentBlock = retrieved.characterState?.promptBlock
+        ? `# 沉淀名称对齐参照 v2\n仅用于沿用历史名称、识别本章变化；本章所有 evidence 仍必须引用本章最终正文，不得抄录历史事实。\n${retrieved.characterState.promptBlock}${identityBlock}`
+        : identityBlock;
+
+      const prompt = [
+        '你正在执行长篇小说历史章节记忆回填（沉淀阶段）。',
+        `当前回填章节：第${chapterLabel}章（${item.title || `第${chapterLabel}章`}）`,
+        '',
+        '# API 阶段协议',
+        API_STAGE_PROTOCOLS.settle,
+        '',
+        '# 输出契约',
+        stageOutputContract('settle', syntheticPipeline),
+        skillBundle?.instructions ? `\n# 阶段技能规则\n${skillBundle.instructions}` : '',
+        apiBundle?.instructions ? `\n# API-safe 技能适配\n${apiBundle.instructions}` : '',
+        alignmentBlock ? `\n${alignmentBlock}` : '',
+        '',
+        `# 第${chapterLabel}章最终正文（所有 evidence 必须逐字引自以下正文）`,
+        prose
+      ].filter(Boolean).join('\n');
+
+      const priorStates = [...(retrieved.characterState?.records || []), ...identityHints];
+      const priorLedger = retrieved.characterState?.ledger;
+      const built = { prompt, artifacts: [{ stage: 'revision', label: '返修', output: prose }], memoryContext: retrieved };
+
+      let rawOutput = String(await options.modelCall(prompt, { chapter: item.chapter }) || '').trim();
+      let validation = validateNovelPipelineStageOutput('settle', rawOutput, syntheticPipeline, built.artifacts, priorStates, priorLedger);
+      if (!validation.valid) {
+        const repairPrompt = buildStageOutputCorrectionPrompt(built, 'settle', rawOutput, validation);
+        rawOutput = String(await options.modelCall(repairPrompt, { chapter: item.chapter, retry: true }) || '').trim();
+        validation = validateNovelPipelineStageOutput('settle', rawOutput, syntheticPipeline, built.artifacts, priorStates, priorLedger);
+      }
+      if (!validation.valid) {
+        failed.push({
+          chapter: item.chapter,
+          title: item.title,
+          relativePath: item.relativePath,
+          error: `沉淀格式或证据校验未通过：${validation.problems.slice(0, 3).join('；')}`
+        });
+        continue;
+      }
+
+      const finalOutput = validation.normalizedOutput || rawOutput;
+      const settlement = persistNovelPipelineSettlement(syntheticPipeline, { output: finalOutput }, { now });
+      if (!settlement.written) {
+        failed.push({
+          chapter: item.chapter,
+          title: item.title,
+          relativePath: item.relativePath,
+          error: settlement.warning || '沉淀文件写入失败'
+        });
+        continue;
+      }
+      const parsed = JSON.parse(finalOutput);
+      backfilled.push({
+        chapter: item.chapter,
+        title: item.title,
+        relativePath: item.relativePath,
+        memoryPath: settlement.filePath,
+        summary: String(parsed.summary || '').trim(),
+        factCount: Array.isArray(parsed.facts) ? parsed.facts.length : 0,
+        characterStateCount: Array.isArray(parsed.characterStates) ? parsed.characterStates.length : 0
+      });
+    } catch (error) {
+      failed.push({
+        chapter: item.chapter,
+        title: item.title,
+        relativePath: item.relativePath,
+        error: error?.message || String(error)
+      });
+    }
+  }
+
+  const coverageAfter = inspectProjectChapterMemoryCoverage(root, { projectId, projectIdentity });
+  return {
+    projectPath: root,
+    attemptedCount: targets.length,
+    backfilled,
+    failed,
+    remainingMissingCount: coverageAfter.missingCount,
+    coverageAfter
+  };
 }
 
 export function clearProjectMemory(projectPath = '') {
@@ -1910,6 +2254,10 @@ export function startNovelPipelineStage(pipeline = {}) {
 function revisionQualityBlockingIssues(assessment) {
   const blockingIssues = [];
   const reasons = Array.isArray(assessment?.reasonCodes) ? assessment.reasonCodes : [];
+  if (reasons.includes('manual_edit_unverified')) {
+    blockingIssues.push('正文已人工微调，尚未重新复审：可点击「重新语义复审」核验，或点击「人工采纳并继续沉淀」。');
+    return blockingIssues;
+  }
   const verificationFailed = reasons.includes('verification_invalid') || reasons.includes('verification_unavailable');
   if (reasons.includes('scene_verification_invalid')) {
     blockingIssues.push(
@@ -1955,10 +2303,16 @@ export function completeNovelPipelineStage(pipeline = {}, stage = '', result = {
     : [];
   if (stage === 'revision') blockingIssues.push(...revisionQualityBlockingIssues(result.publicationAssessment));
   const automatic = next.executionMode === 'automatic';
+  const previousRevisionOutput = stage === 'revision'
+    && String(pipeline.stages?.revision?.output || '').trim()
+    && String(pipeline.stages?.revision?.output || '').trim() !== String(result.output || '').trim()
+    ? String(pipeline.stages.revision.output)
+    : (stage === 'revision' ? String(pipeline.stages?.revision?.previousOutput || '') : '');
   next.stages[stage] = {
     ...next.stages[stage],
     ...clone(result),
     output: String(result.output || ''),
+    ...(previousRevisionOutput ? { previousOutput: previousRevisionOutput } : {}),
     artifactProvenance,
     persistencePending: false,
     status: blockingIssues.length

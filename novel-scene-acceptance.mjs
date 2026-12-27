@@ -1,3 +1,5 @@
+import { locateContiguousReflowedEvidence } from './novel-evidence-match.mjs';
+
 const PLAN_FIELDS = ['goal', 'motivation', 'conflict', 'choice', 'outcome'];
 const RESULT_STATES = new Set(['fulfilled', 'partial', 'missing']);
 
@@ -31,28 +33,7 @@ export function buildNovelSceneOutlineContract(chapter = 1) {
 }
 
 function locateSceneEvidence(prose = '', evidence = '') {
-  if (typeof prose !== 'string' || typeof evidence !== 'string') return '';
-  const quote = evidence.trim();
-  if (!quote || !/[\p{L}\p{N}]/u.test(quote)) return '';
-  if (prose.includes(quote)) return quote;
-  // Recover the exact contiguous source span when the model reflowed line breaks
-  // or spacing between adjacent lines (e.g. quoting dialogue + next line without
-  // the blank line). Punctuation and every non-whitespace character remain strict,
-  // so paraphrases or spliced non-adjacent paragraphs are still rejected.
-  const compactQuote = quote.replace(/\s+/gu, '');
-  if (!compactQuote) return '';
-  let compactSource = '';
-  const indexMap = [];
-  for (let i = 0; i < prose.length; i += 1) {
-    const ch = prose[i];
-    if (!/\s/u.test(ch)) {
-      compactSource += ch;
-      indexMap.push(i);
-    }
-  }
-  const matchAt = compactSource.indexOf(compactQuote);
-  if (matchAt < 0) return '';
-  return prose.slice(indexMap[matchAt], indexMap[matchAt + compactQuote.length - 1] + 1);
+  return locateContiguousReflowedEvidence(prose, evidence);
 }
 
 export function parseNovelScenePlan(outlineText = '', chapter = 1) {

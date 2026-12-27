@@ -82,6 +82,26 @@ body[data-workspace="project"] .projectMemoryDanger{
   border-top:1px solid rgba(255,92,138,.16);
 }
 
+body[data-workspace="project"] .projectMemoryActions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  justify-content:flex-end;
+  align-items:center;
+}
+
+body[data-workspace="project"] #backfillProjectMemory{
+  border-color:rgba(0,245,255,.36);
+  background:rgba(0,245,255,.08);
+  color:#d9fcff;
+  white-space:nowrap;
+}
+
+body[data-workspace="project"] #backfillProjectMemory:hover:not(:disabled){
+  border-color:rgba(0,245,255,.64);
+  background:rgba(0,245,255,.15);
+}
+
 body[data-workspace="project"] .projectMemoryDangerCopy{
   display:grid;
   gap:4px;
@@ -378,4 +398,77 @@ body[data-workspace="project"] .actions{
   body[data-workspace="project"] .projectDashboardCard strong{
     font-size:25px!important;
   }
+}
+
+body[data-workspace="project"] .bookExportBar{
+  grid-column:1/-1;
+  display:grid;
+  gap:10px;
+  padding:16px 18px;
+  border-radius:22px;
+  border:1px solid rgba(0,245,255,.18);
+  background:
+    radial-gradient(circle at 8% 0%,rgba(0,245,255,.09),transparent 36%),
+    linear-gradient(145deg,rgba(8,16,34,.82),rgba(4,9,22,.68));
+}
+
+body[data-workspace="project"] .bookExportCopy{
+  display:grid;
+  gap:3px;
+}
+
+body[data-workspace="project"] .bookExportCopy strong{
+  color:#d9fcff;
+  font-size:12.5px;
+}
+
+body[data-workspace="project"] .bookExportCopy small{
+  color:#8fb0c2;
+  font-size:11px;
+  line-height:1.5;
+}
+
+body[data-workspace="project"] .bookExportOptions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px 12px;
+}
+
+body[data-workspace="project"] .bookExportOptions label{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  margin:0;
+  font-size:11.5px;
+  color:#9dc0d2;
+}
+
+body[data-workspace="project"] .bookExportOptions input[type="number"]{
+  width:78px;
+  min-height:32px;
+  padding:4px 8px;
+}
+
+body[data-workspace="project"] .bookExportAuthorField input{
+  width:150px;
+  min-height:32px;
+  padding:4px 8px;
+}
+
+body[data-workspace="project"] .bookExportSaveToggle input{
+  width:auto;
+  min-height:auto;
+}
+
+body[data-workspace="project"] .bookExportActions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+
+body[data-workspace="project"] .bookExportActions button{
+  min-height:36px;
+  white-space:nowrap;
 }

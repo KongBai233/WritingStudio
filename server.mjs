@@ -6,10 +6,12 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertAllowedOrigin, DEFAULT_STUDIO_HOST, hardenPrivateFilePermissions, isPathInside, readJsonBody as readJson, resolveApiTestProfile, staticContentType, studioSecurityHeaders } from './server-security.mjs';
 import { isNovelProseRequest, isNovelProsePipelineStage, validateNovelRunAction } from './public/novel-structure-policy.js';
-import { assertNovelProjectContentOwner, assertNovelProjectOwner, assertSafeContainedPath, buildPrompt, buildReviewPrompt, buildNovelContinuationPrompt, mergeNovelContinuation, novelTargetStatus, callConfiguredApis, testOpenAICompatibleConnection, discoverOpenAICompatibleModels, discoverWritingSkills, resolveRunSkillInstructions, scoreText, saveHistoryTask, listHistoryTasks, readHistoryTask, historyTaskMatchesProject, buildContinuationInput, readLocalContent, inspectNovelProjectStructure, saveNovelProjectStructure, saveChapterDraft, updateChapterDraftPublicationAssessment, listChapterDrafts, normalizeModelProfilesConfig, normalizeNovelWorkflowPreferencesConfig, upsertModelProfile, selectModelProfile, removeModelProfile, reorderModelProfiles, buildExistingChapterOptimizationInput, readExistingChapterRange, overwriteExistingChapterFile, runWebnovelPreflight, runWebnovelContext, runWebnovelQuery, runWebnovelReview, buildWebnovelObsidianRelationshipPage, buildWebnovelObsidianRelationshipOverview, extractStructuredReviewFromOutput } from './lib.mjs';
+import { assertNovelProjectContentOwner, assertNovelProjectOwner, assertSafeContainedPath, buildPrompt, buildReviewPrompt, buildNovelContinuationPrompt, mergeNovelContinuation, novelTargetStatus, callConfiguredApis, testOpenAICompatibleConnection, discoverOpenAICompatibleModels, discoverWritingSkills, resolveRunSkillInstructions, scoreText, saveHistoryTask, listHistoryTasks, readHistoryTask, historyTaskMatchesProject, buildContinuationInput, readLocalContent, inspectNovelProjectStructure, inspectProjectChapterMemoryCoverage, saveNovelProjectStructure, saveChapterDraft, updateChapterDraftPublicationAssessment, listChapterDrafts, listProjectChapterVersions, restoreProjectChapterVersion, pruneSupersededChapterVersions, exportProjectBook, normalizeModelProfilesConfig, normalizeNovelWorkflowPreferencesConfig, upsertModelProfile, selectModelProfile, removeModelProfile, reorderModelProfiles, updateStageModelRoutes, resolveStageModelConfig, buildExistingChapterOptimizationInput, readExistingChapterRange, overwriteExistingChapterFile, runWebnovelPreflight, runWebnovelContext, runWebnovelQuery, runWebnovelReview, buildWebnovelObsidianRelationshipPage, buildWebnovelObsidianRelationshipOverview, buildWebnovelRelationshipGraphData, extractStructuredReviewFromOutput } from './lib.mjs';
 import {
   NovelPipelineStore,
+  adoptNovelPipelineRevision,
   applyNovelPipelineRevisionReverification,
+  backfillProjectChapterMemories,
   clearProjectMemory,
   completeNovelPipelineStage,
   confirmNovelPipelineStage,
@@ -34,6 +36,7 @@ import {
   retainNovelPipelineStageResult,
   startNovelPipelineStage,
   updateNovelPipelineChapterSaveRoot,
+  updateNovelPipelineRevisionOutput,
   updateNovelPipelineRhythmProfile,
   updateNovelPipelineStageMaxAttempts,
   validateNovelPipelineChapterSaveRoot,
@@ -296,11 +299,27 @@ async function executePersistedNovelPipelineStage(initialPipeline, retry = false
   pipelineStore.write(pipeline);
   try {
     validateNovelPipelineChapterSaveRoot(pipeline, { defaultChapterDir: chapterDir });
-    const config = readConfig();
+    const rawConfig = readConfig();
+    const config = typeof resolveStageModelConfig === 'function' ? resolveStageModelConfig(rawConfig, stage) : rawConfig;
+    const reviewConfig = typeof resolveStageModelConfig === 'function' ? resolveStageModelConfig(rawConfig, 'review') : rawConfig;
     let result = pendingNovelPipelineStageResult(pipeline, stage) || await executeNovelPipelineStage(pipeline, {
       readerReview: true,
       discoveredSkills: discoverWritingSkills(os.homedir(), { projectRoot: __dirname }),
       sourceText: stageSourceText,
+      reviewModelCall: stage === 'revision'
+        ? (prompt => {
+            requireNovelProjectOwner(pipelineOwner.projectPath, pipelineOwner.projectId);
+            const reviewModelOptions = {
+              timeoutMs: NOVEL_PIPELINE_MODEL_TIMEOUT_MS,
+              maxTokens: NOVEL_PIPELINE_MODEL_MAX_TOKENS,
+              stream: true
+            };
+            return callConfiguredApis(reviewConfig, prompt, null, reviewModelOptions).then(res => {
+              requireNovelProjectOwner(pipelineOwner.projectPath, pipelineOwner.projectId);
+              return res;
+            });
+          })
+        : undefined,
       modelCall: prompt => {
         // Re-validate both project.json and content-owner.json around every
         // model call so a swap during the longest async window is caught.
@@ -366,7 +385,7 @@ async function executePersistedNovelPipelineReverification(pipeline, pipelineOwn
       throw error;
     }
     requireNovelProjectOwner(pipelineOwner.projectPath, pipelineOwner.projectId);
-    const config = readConfig();
+    const config = typeof resolveStageModelConfig === 'function' ? resolveStageModelConfig(readConfig(), 'reverify') : readConfig();
     const snapshot = pipeline.inputSnapshot || {};
     const boundSourceContext = snapshot.sourceContextProjectIdentity === pipelineOwner.projectIdentity
       ? snapshot.sourceText
@@ -484,6 +503,34 @@ async function executeAutomaticNovelPipeline(initialPipeline, options = {}) {
       pipeline.id,
       () => executePersistedNovelPipelineReverification(pipeline, pipelineOwner)
     );
+  }
+
+  async function executeExclusiveNovelPipelineRevisionEdit(pipeline, pipelineOwner, body = {}) {
+    if (pipelineJobs.isRunning(pipeline.id)) return pipelineJobConflict(pipeline);
+    return pipelineJobs.runExclusive(pipeline.id, async () => {
+      try {
+        requireNovelProjectOwner(pipelineOwner.projectPath, pipelineOwner.projectId);
+        let current = pipelineStore.read(pipeline.id);
+        if (!novelPipelineMatchesProjectPath(current, pipelineOwner.projectPath, pipelineOwner.projectId)) {
+          const error = new Error('小说流水线不属于当前项目');
+          error.statusCode = 404;
+          return { pipeline: current, error };
+        }
+        if (Object.hasOwn(body, 'rhythmProfile') && String(body.rhythmProfile || '').trim()) {
+          current = updateNovelPipelineRhythmProfile(current, body.rhythmProfile);
+        }
+        const edited = updateNovelPipelineRevisionOutput(current, body.output, { note: body.note });
+        pipelineStore.write(edited);
+        if (body.reverify === true) {
+          return await executePersistedNovelPipelineReverification(edited, pipelineOwner);
+        }
+        return { pipeline: edited, error: null };
+      } catch (error) {
+        let latest = pipeline;
+        try { latest = pipelineStore.read(pipeline.id); } catch {}
+        return { pipeline: latest, error };
+      }
+    });
   }
 
   function inspectAutomaticPipelineStructureGate(pipeline, retry = false) {
@@ -823,7 +870,7 @@ const server = http.createServer(async (req, res) => {
       pipelineStore.write(pipeline);
       return send(res, 201, { pipeline, reused: false });
     }
-    const pipelineRoute = url.pathname.match(/^\/api\/novel-pipelines\/([^/]+)(?:\/(execute|confirm|retry|reverify|auto-run|stop|serial-batch))?$/);
+    const pipelineRoute = url.pathname.match(/^\/api\/novel-pipelines\/([^/]+)(?:\/(execute|confirm|retry|reverify|revision-edit|adopt-revision|auto-run|stop|serial-batch))?$/);
     if (pipelineRoute) {
       const pipelineId = decodeURIComponent(pipelineRoute[1]);
       const pipelineAction = pipelineRoute[2] || '';
@@ -895,6 +942,35 @@ const server = http.createServer(async (req, res) => {
           res,
           await executeExclusiveNovelPipelineReverification(pipeline, owner)
         );
+      }
+      if (req.method === 'POST' && pipelineAction === 'revision-edit') {
+        const body = await readJson(req);
+        return sendPipelineOutcome(
+          res,
+          await executeExclusiveNovelPipelineRevisionEdit(pipeline, owner, body)
+        );
+      }
+      if (req.method === 'POST' && pipelineAction === 'adopt-revision') {
+        const body = await readJson(req);
+        if (pipelineJobs.isRunning(pipeline.id)) return send(res, 409, { error: '当前流水线仍在执行，请稍后重试', code: 'NOVEL_PIPELINE_BUSY' });
+        pipeline = pipelineStore.read(pipelineId);
+        if (!novelPipelineMatchesProjectPath(pipeline, owner.projectPath, owner.projectId)) return send(res, 404, { error: '小说流水线不属于当前项目' });
+        if (Object.hasOwn(body, 'chapterSaveRoot')) {
+          pipeline = updateNovelPipelineChapterSaveRoot(pipeline, body.chapterSaveRoot, { defaultChapterDir: chapterDir });
+        }
+        const adopted = adoptNovelPipelineRevision(pipeline, {
+          ...(Object.hasOwn(body, 'output') ? { output: body.output } : {}),
+          reason: body.reason || '',
+          defaultChapterDir: chapterDir
+        });
+        pipelineStore.write(adopted);
+        if (body.runSettle === false) {
+          return send(res, 200, { pipeline: adopted });
+        }
+        const settleOutcome = adopted.executionMode === 'automatic'
+          ? startExclusiveAutomaticNovelPipeline(adopted, { retry: false })
+          : await executeExclusivePersistedNovelPipelineStage(adopted, false);
+        return sendPipelineOutcome(res, settleOutcome, { accepted: adopted.executionMode === 'automatic' });
       }
       if (req.method === 'POST' && pipelineAction === 'retry') {
         const body = await readJson(req);
@@ -996,6 +1072,8 @@ const server = http.createServer(async (req, res) => {
         nextConfig = removeModelProfile(current, incoming.profileId || '');
       } else if (incoming.action === 'reorderProfile') {
         nextConfig = reorderModelProfiles(current, incoming.profileId || '', incoming.direction || 'up');
+      } else if (incoming.action === 'updateStageRoutes') {
+        nextConfig = updateStageModelRoutes(current, incoming.stageModelRoutes || {});
       } else if (incoming.action === 'updateObsidian') {
         const rawVault = String(incoming.obsidianVault ?? '').trim();
         const obsidianVault = rawVault ? assertValidVaultPath(rawVault) : '';
@@ -1036,6 +1114,55 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req);
       const owner = requireNovelProjectOwner(body.path || body.projectPath || '', body.projectId || '');
       return send(res, 200, { result: clearProjectMemory(owner.projectPath) });
+    }
+    if (url.pathname === '/api/project-memory/status' && req.method === 'POST') {
+      const body = await readJson(req);
+      const owner = requireNovelProjectOwner(body.path || body.projectPath || '', body.projectId || '');
+      const coverage = inspectProjectChapterMemoryCoverage(owner.projectPath, {
+        projectId: owner.projectId,
+        projectIdentity: owner.projectIdentity
+      });
+      return send(res, 200, { coverage });
+    }
+    if (url.pathname === '/api/project-memory/backfill' && req.method === 'POST') {
+      const body = await readJson(req);
+      const owner = requireNovelProjectOwner(body.path || body.projectPath || '', body.projectId || '');
+      const rawConfig = readConfig();
+      const backfillConfig = resolveStageModelConfig(rawConfig, 'backfill');
+      const backfillModelOptions = {
+        timeoutMs: NOVEL_PIPELINE_MODEL_TIMEOUT_MS,
+        maxTokens: NOVEL_PIPELINE_MODEL_MAX_TOKENS,
+        stream: true
+      };
+      const result = await backfillProjectChapterMemories(owner.projectPath, {
+        projectId: owner.projectId,
+        projectIdentity: owner.projectIdentity,
+        chapters: Array.isArray(body.chapters) ? body.chapters : undefined,
+        maxChapters: body.maxChapters,
+        discoveredSkills: discoverWritingSkills(),
+        modelCall: prompt => {
+          requireNovelProjectOwner(owner.projectPath, owner.projectId);
+          return callConfiguredApis(backfillConfig, prompt, null, backfillModelOptions).then(output => {
+            requireNovelProjectOwner(owner.projectPath, owner.projectId);
+            return output;
+          });
+        }
+      });
+      for (const item of result.backfilled || []) {
+        try {
+          if (!item.memoryPath) continue;
+          const memoryText = fs.readFileSync(item.memoryPath, 'utf8');
+          syncMemoryToObsidian(rawConfig, {
+            chapterNumber: String(item.chapter),
+            projectPath: owner.projectPath,
+            content: memoryText,
+            savedAt: new Date().toISOString()
+          });
+        } catch (obsidianError) {
+          console.warn('[obsidian-sync] 回填沉淀同步到 vault 失败：', obsidianError?.message || obsidianError);
+        }
+      }
+      return send(res, 200, { result });
     }
     if (url.pathname === '/api/novel-structure/check' && req.method === 'POST') {
       const body = await readJson(req);
@@ -1141,6 +1268,55 @@ const server = http.createServer(async (req, res) => {
           projectId: owner.projectId,
           projectIdentity: owner.projectIdentity
         });
+      assertNovelProjectOwner(owner.projectPath, owner);
+      return send(res, 200, { result });
+    }
+    if (url.pathname === '/api/project/export-book' && req.method === 'POST') {
+      const body = await readJson(req);
+      const owner = requireNovelProjectOwner(body.projectPath || body.projectRoot || '', body.projectId || '');
+      const result = exportProjectBook(owner.projectPath, {
+        projectId: owner.projectId,
+        projectIdentity: owner.projectIdentity,
+        chapterDir,
+        format: body.format || 'txt',
+        fromChapter: body.fromChapter || 0,
+        toChapter: body.toChapter || 0,
+        title: body.title || '',
+        author: body.author || '',
+        preview: body.preview === true,
+        saveToProject: body.saveToProject === true
+      });
+      assertNovelProjectOwner(owner.projectPath, owner);
+      if (body.preview === true || body.responseMode === 'json') {
+        const { buffer, ...metadata } = result;
+        return send(res, 200, { result: metadata });
+      }
+      const asciiFallback = `novel-export.${result.ext}`;
+      const encodedName = encodeURIComponent(result.filename);
+      const headers = {
+        ...studioSecurityHeaders(req),
+        'Content-Type': result.mime,
+        'Content-Length': String(result.buffer.length),
+        'Content-Disposition': `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encodedName}`,
+        'X-Export-Filename': encodedName,
+        'X-Export-Chapters': String(result.chapterCount),
+        'X-Export-Chars': String(result.totalChars)
+      };
+      if (result.savedRelativePath) {
+        headers['X-Export-Saved-Path'] = encodeURIComponent(result.savedRelativePath);
+      }
+      res.writeHead(200, headers);
+      return res.end(result.buffer);
+    }
+    if (url.pathname === '/api/webnovel/relationship-graph' && req.method === 'POST') {
+      const body = await readJson(req);
+      const owner = requireNovelProjectOwner(body.projectRoot || body.path || '', body.projectId || '');
+      const result = await buildWebnovelRelationshipGraphData(owner.projectPath, {
+        chapter: body.chapter || 0,
+        entity: body.entity || '',
+        projectId: owner.projectId,
+        projectIdentity: owner.projectIdentity
+      });
       assertNovelProjectOwner(owner.projectPath, owner);
       return send(res, 200, { result });
     }
@@ -1329,6 +1505,38 @@ const server = http.createServer(async (req, res) => {
         projectPath: owner.projectPath,
         projectId: owner.projectId
       }));
+    }
+    if (url.pathname === '/api/chapters/versions' && req.method === 'POST') {
+      const body = await readJson(req);
+      const owner = requireNovelProjectOwner(body.projectPath || '', body.projectId || '');
+      const data = listProjectChapterVersions(chapterDir, {
+        projectPath: owner.projectPath,
+        projectId: owner.projectId,
+        saveRootDir: String(body.saveRootDir || body.rootPath || owner.projectPath || '').trim()
+      });
+      return send(res, 200, data);
+    }
+    if (url.pathname === '/api/chapters/versions/restore' && req.method === 'POST') {
+      const body = await readJson(req);
+      const owner = requireNovelProjectOwner(body.projectPath || '', body.projectId || '');
+      const result = restoreProjectChapterVersion(chapterDir, {
+        projectPath: owner.projectPath,
+        projectId: owner.projectId,
+        saveRootDir: String(body.saveRootDir || body.rootPath || owner.projectPath || '').trim(),
+        filePath: String(body.filePath || '').trim()
+      });
+      return send(res, 200, { result });
+    }
+    if (url.pathname === '/api/chapters/versions/prune' && req.method === 'POST') {
+      const body = await readJson(req);
+      const owner = requireNovelProjectOwner(body.projectPath || '', body.projectId || '');
+      const result = pruneSupersededChapterVersions(chapterDir, {
+        projectPath: owner.projectPath,
+        projectId: owner.projectId,
+        saveRootDir: String(body.saveRootDir || body.rootPath || owner.projectPath || '').trim(),
+        chapterNumber: body.chapterNumber
+      });
+      return send(res, 200, { result });
     }
     if (url.pathname === '/api/chapters/write-file' && req.method === 'POST') {
       const body = await readJson(req);

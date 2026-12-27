@@ -105,6 +105,33 @@ export function normalizeNovelWorkflowPreferencesConfig(config = {}) {
   return { ...config, novelWorkflowPreferences: normalized };
 }
 
+export const STAGE_MODEL_ROUTE_KEYS = Object.freeze(['planning', 'prose', 'review']);
+
+const STAGE_TO_MODEL_ROUTE = Object.freeze({
+  init: 'planning',
+  architecture: 'planning',
+  outline: 'planning',
+  planning: 'planning',
+  draft: 'prose',
+  revision: 'prose',
+  prose: 'prose',
+  review: 'review',
+  reverify: 'review',
+  settle: 'review',
+  backfill: 'review'
+});
+
+function normalizeStageModelRoutes(rawRoutes = {}, modelProfiles = []) {
+  const validIds = new Set((Array.isArray(modelProfiles) ? modelProfiles : []).map(profile => profile.id));
+  const source = rawRoutes && typeof rawRoutes === 'object' && !Array.isArray(rawRoutes) ? rawRoutes : {};
+  const normalized = {};
+  for (const key of STAGE_MODEL_ROUTE_KEYS) {
+    const id = String(source[key] || '').trim();
+    normalized[key] = id && validIds.has(id) ? id : '';
+  }
+  return normalized;
+}
+
 export function normalizeModelProfilesConfig(config = {}, { hermesProfile = null } = {}) {
   const hasLegacyApiValues = Boolean(String(config.model || '').trim() || String(config.baseUrl || '').trim() || String(config.apiKey || '').trim());
   const legacyProfile = (!Array.isArray(config.modelProfiles) && hasLegacyApiValues) ? normalizeProfile({
@@ -131,6 +158,7 @@ export function normalizeModelProfilesConfig(config = {}, { hermesProfile = null
     ...config,
     modelProfiles,
     currentProfileId: current?.id || '',
+    stageModelRoutes: normalizeStageModelRoutes(config.stageModelRoutes, modelProfiles),
     engine: 'api',
     provider: current?.provider || config.provider || 'auto',
     model: current?.model || config.model || '',
@@ -138,6 +166,28 @@ export function normalizeModelProfilesConfig(config = {}, { hermesProfile = null
     apiKey: current?.apiKey || config.apiKey || '',
     temperature: current?.temperature ?? (Number.isFinite(Number(config.temperature)) ? Number(config.temperature) : 0.7)
   });
+}
+
+export function updateStageModelRoutes(config = {}, routes = {}) {
+  const normalized = normalizeModelProfilesConfig(config);
+  const merged = {
+    ...(normalized.stageModelRoutes || {}),
+    ...(routes && typeof routes === 'object' && !Array.isArray(routes) ? routes : {})
+  };
+  return normalizeModelProfilesConfig({
+    ...normalized,
+    stageModelRoutes: normalizeStageModelRoutes(merged, normalized.modelProfiles)
+  });
+}
+
+export function resolveStageModelConfig(config = {}, stage = '') {
+  const normalized = normalizeModelProfilesConfig(config);
+  const routeKey = STAGE_TO_MODEL_ROUTE[String(stage || '').trim().toLowerCase()] || '';
+  const targetId = routeKey ? String(normalized.stageModelRoutes?.[routeKey] || '').trim() : '';
+  if (!targetId || targetId === normalized.currentProfileId) return normalized;
+  const found = normalized.modelProfiles.find(profile => profile.id === targetId);
+  if (!found) return normalized;
+  return selectModelProfile(normalized, found.id);
 }
 
 export function upsertModelProfile(config = {}, profile = {}) {

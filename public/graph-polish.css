@@ -239,3 +239,259 @@
    239|  }
    240|}
    241|
+
+body[data-workspace="graph"] .graphSubTabs{
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+}
+
+body[data-workspace="graph"] .ws-graph.workspaceVisible .graph-network{
+  display:grid;
+  gap:14px;
+}
+
+.relGraphToolbar{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px 14px;
+  padding:12px 14px;
+  border:1px solid rgba(0,245,255,.16);
+  border-radius:18px;
+  background:linear-gradient(145deg,rgba(0,245,255,.06),rgba(255,255,255,.018));
+}
+
+.relGraphToolbarGroup{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+
+.relGraphChapterLabel{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  margin:0;
+  font-size:12px;
+  color:#a8c8d8;
+}
+
+.relGraphChapterLabel input{
+  width:84px;
+  min-height:34px;
+  padding:4px 10px;
+}
+
+.relGraphFilters{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+
+.relFilterPill{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:30px;
+  padding:4px 10px;
+  border-radius:999px;
+  border:1px solid rgba(155,233,255,.2);
+  background:rgba(255,255,255,.03);
+  color:#cfe8f5;
+  font-size:12px;
+  cursor:pointer;
+}
+
+.relFilterPill.active{
+  border-color:rgba(0,245,255,.55);
+  background:rgba(0,245,255,.16);
+  color:#f2ffff;
+}
+
+.relFilterDot{
+  width:8px;
+  height:8px;
+  border-radius:999px;
+  display:inline-block;
+}
+
+.relGraphWorkspace{
+  display:grid;
+  grid-template-columns:minmax(0,1.45fr) minmax(300px,.75fr);
+  gap:14px;
+  align-items:stretch;
+}
+
+.relGraphStageWrap{
+  display:grid;
+  grid-template-rows:minmax(440px,1fr) auto;
+  border:1px solid rgba(155,233,255,.16);
+  border-radius:20px;
+  overflow:hidden;
+  background:
+    radial-gradient(circle at 50% 42%,rgba(0,245,255,.09),transparent 54%),
+    radial-gradient(circle at 18% 82%,rgba(64,255,178,.06),transparent 36%),
+    rgba(2,8,20,.72);
+}
+
+.relGraphCanvas{
+  position:relative;
+  min-height:440px;
+  display:grid;
+  place-items:stretch;
+  user-select:none;
+}
+
+.relGraphSvg{
+  width:100%;
+  height:100%;
+  min-height:440px;
+  display:block;
+  cursor:grab;
+}
+
+.relGraphSvg:active{
+  cursor:grabbing;
+}
+
+.relNodeGroup{
+  cursor:pointer;
+  transition:opacity .16s ease;
+}
+
+.relNodeGroup.is-dimmed,
+.relEdgeGroup.is-dimmed{
+  opacity:.2;
+}
+
+.relNodeGroup.is-selected .relNodeCircle{
+  stroke:#40ffb2;
+  stroke-width:3.2;
+}
+
+.relNodeLabel{
+  font-size:12.5px;
+  font-weight:700;
+  pointer-events:none;
+}
+
+.relNodeSub{
+  font-size:9.5px;
+  font-family:var(--mono);
+  pointer-events:none;
+}
+
+.relEdgeGroup{
+  cursor:pointer;
+  transition:opacity .16s ease;
+}
+
+.relEdgeGroup.is-selected .relEdgeLine{
+  stroke-width:4.4;
+}
+
+.relEdgeLabel{
+  font-size:10.5px;
+  font-weight:650;
+  pointer-events:none;
+}
+
+.relGraphMetaBar{
+  padding:8px 14px;
+  border-top:1px solid rgba(155,233,255,.12);
+  background:rgba(0,0,0,.28);
+  color:#92b6c8;
+  font-size:11.5px;
+  font-family:var(--mono);
+}
+
+.relGraphInspector{
+  display:grid;
+  align-content:start;
+  gap:10px;
+  padding:14px;
+  border:1px solid rgba(155,233,255,.16);
+  border-radius:20px;
+  background:rgba(2,8,20,.62);
+  max-height:520px;
+  overflow:auto;
+}
+
+.relInspectorHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding-bottom:8px;
+  border-bottom:1px solid rgba(155,233,255,.12);
+}
+
+.relInspectorHead h4{
+  margin:0;
+  font-size:16px;
+  color:#f0feff;
+}
+
+.relInspectorBadge{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 9px;
+  border-radius:999px;
+  font-size:11px;
+  border:1px solid rgba(0,245,255,.32);
+  background:rgba(0,245,255,.12);
+  color:#b8fbff;
+}
+
+.relInspectorStats{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  font-size:11.5px;
+  color:#98bacb;
+}
+
+.relInspectorSectionTitle{
+  margin:4px 0 2px;
+  font-size:11.5px;
+  letter-spacing:.04em;
+  color:#7fb7cf;
+}
+
+.relInspectorList{
+  display:grid;
+  gap:8px;
+}
+
+.relInspectorCard{
+  padding:9px 10px;
+  border:1px solid rgba(155,233,255,.12);
+  border-radius:12px;
+  background:rgba(255,255,255,.025);
+  display:grid;
+  gap:4px;
+}
+
+.relInspectorCardHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:12.5px;
+  color:#e8fbff;
+}
+
+.relInspectorCard p{
+  margin:0;
+  font-size:11.5px;
+  line-height:1.55;
+  color:#9bb8c8;
+  word-break:break-word;
+}
+
+@media (max-width:1080px){
+  body[data-workspace="graph"] .ws-graph.workspaceVisible .relGraphWorkspace{
+    grid-template-columns:1fr!important;
+  }
+}

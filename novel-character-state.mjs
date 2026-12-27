@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { locateLinePreservingEvidence } from './novel-evidence-match.mjs';
 
 const TYPES = {
   worldStates: ['subject', 'aspect', 'value', 'evidence'],
@@ -66,15 +67,7 @@ export function normalizeNovelStateReferences(data, priorRecords = [], chapter) 
 }
 
 function locateStateEvidence(prose, evidence = '') {
-  const source = String(prose ?? '');
-  const quote = typeof evidence === 'string' ? evidence.trim() : '';
-  if (!quote) return '';
-  if (source.includes(quote)) return quote;
-  if (!quote.includes('\n')) return '';
-  const pattern = quote.split(/(?:\r?\n)+/u)
-    .map(line => line.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
-    .join('(?:[ \\t]*\\r?\\n)+[ \\t]*');
-  return source.match(new RegExp(pattern, 'u'))?.[0] || '';
+  return locateLinePreservingEvidence(prose, evidence);
 }
 
 export function validateNovelCharacterStates(data, prose, chapter = Number(data.chapter)) {

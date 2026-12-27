@@ -7,12 +7,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Noto+Serif+SC:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=model-discovery-1-creation-mode-1-api-create-1-api-delete-2-bridge-tags-1" />
+  <link rel="stylesheet" href="/style.css?v=model-discovery-1-creation-mode-1-api-create-1-api-delete-2-bridge-tags-1-stage-routes-1" />
   <link rel="stylesheet" href="/workspace.css?v=workbench-align-7" />
   <link rel="stylesheet" href="/visual-polish.css" />
-  <link rel="stylesheet" href="/graph-polish.css" />
-  <link rel="stylesheet" href="/project-polish.css?v=project-memory-clear-1" />
-  <link rel="stylesheet" href="/serial-polish.css?v=novel-structure-gate-1-novel-engine-router-3-obsidian-sync-1-path-picker-1" />
+  <link rel="stylesheet" href="/graph-polish.css?v=rel-graph-1" />
+  <link rel="stylesheet" href="/project-polish.css?v=project-memory-clear-1-backfill-1-book-export-1" />
+  <link rel="stylesheet" href="/serial-polish.css?v=novel-structure-gate-1-novel-engine-router-3-obsidian-sync-1-path-picker-1-manual-revision-1-p1-1" />
   <link rel="stylesheet" href="/workbench-final.css?v=responsive-workbench-7" />
   <link rel="stylesheet" href="/particle-background.css?v=1" />
 </head>
@@ -118,6 +118,30 @@
             </div>
           </div>
           <div id="modelProfiles" class="modelProfiles"><p>正在加载模型配置...</p></div>
+          <details id="stageModelRoutingCard" class="stageModelRoutingCard">
+            <summary><b>分阶段模型路由</b><span>按阶段绑定模型（留空则用主 API）</span></summary>
+            <div class="stageModelRoutingBody">
+              <label>立项 / 架构 / 章纲
+                <select id="stageRoutePlanning" data-native-select="true">
+                  <option value="">跟随主 API（默认）</option>
+                </select>
+              </label>
+              <label>写章 / 返修正文
+                <select id="stageRouteProse" data-native-select="true">
+                  <option value="">跟随主 API（默认）</option>
+                </select>
+              </label>
+              <label>审查 / 复审 / 沉淀
+                <select id="stageRouteReview" data-native-select="true">
+                  <option value="">跟随主 API（默认）</option>
+                </select>
+              </label>
+              <div class="stageModelRoutingActions">
+                <button id="saveStageModelRoutes" type="button" class="ghost small">保存阶段路由</button>
+                <span id="stageModelRoutesStatus" class="statusText" role="status" aria-live="polite"></span>
+              </div>
+            </div>
+          </details>
         </aside>
         <details class="modelEditor holoShell modelEditorAdvanced">
           <summary class="modelEditorSummary">
@@ -341,7 +365,28 @@
               <small id="projectMemoryDangerHint">仅清除当前项目 .writing-studio/memory/ 中的沉淀文件，不删除正文、设定、大纲或创作历史。</small>
               <span id="projectMemoryStatus" class="statusText" role="status" aria-live="polite"></span>
             </div>
-            <button id="clearProjectMemory" type="button" class="dangerGhost" aria-describedby="projectMemoryDangerHint" disabled>清除项目记忆</button>
+            <div class="projectMemoryActions">
+              <button id="backfillProjectMemory" type="button" class="ghost" disabled>补全缺失沉淀</button>
+              <button id="clearProjectMemory" type="button" class="dangerGhost" aria-describedby="projectMemoryDangerHint" disabled>清除项目记忆</button>
+            </div>
+          </div>
+        </div>
+        <div id="bookExportBar" class="bookExportBar" role="group" aria-labelledby="bookExportTitle">
+          <div class="bookExportCopy">
+            <strong id="bookExportTitle">整本合集导出</strong>
+            <small>按章节升序合并每章最新定稿，自动排除旧草稿与流水线过程文件，支持 TXT / Markdown / EPUB 电子书。</small>
+          </div>
+          <div class="bookExportOptions">
+            <label>起<input id="bookExportFromChapter" type="number" min="1" placeholder="第1章" /></label>
+            <label>止<input id="bookExportToChapter" type="number" min="1" placeholder="最新章" /></label>
+            <label class="bookExportAuthorField">作者<input id="bookExportAuthor" placeholder="可选，写入封面/元信息" /></label>
+            <label class="bookExportSaveToggle"><input id="bookExportSaveToProject" type="checkbox" /> 同时保存到项目「导出/」</label>
+          </div>
+          <div class="bookExportActions">
+            <button id="exportBookTxt" type="button" class="ghost small" data-book-export-format="txt" disabled>导出 TXT</button>
+            <button id="exportBookMd" type="button" class="ghost small" data-book-export-format="md" disabled>导出 Markdown</button>
+            <button id="exportBookEpub" type="button" class="primary small" data-book-export-format="epub" disabled>导出 EPUB</button>
+            <span id="bookExportStatus" class="statusText" role="status" aria-live="polite"></span>
           </div>
         </div>
         <aside id="projectInfoCard" class="projectInfoCard empty">
@@ -372,6 +417,7 @@
       <div id="graphDock" class="graphDock">
           <div class="graphSubTabs" role="tablist" aria-label="图谱子工作区">
             <button type="button" class="graphSubTab active" data-graph-tab="query" aria-pressed="true">人物/关系查询<span>查询 · 审查</span></button>
+            <button type="button" class="graphSubTab" data-graph-tab="network" aria-pressed="false">关系网络图<span>交互画布 · 证据</span></button>
             <button type="button" class="graphSubTab" data-graph-tab="obsidian" aria-pressed="false">Obsidian 导出<span>关系页 · 总览</span></button>
           </div>
           <div class="graphPane graph-query">
@@ -382,6 +428,29 @@
             </div>
             <div id="webnovelQueryInfo" class="bridgeInfo"><div class="bridgePlaceholder">读取到小说项目后，这里会显示人物与关系查询结果。</div></div>
             <div id="webnovelReviewInfo" class="bridgeInfo"><div class="bridgePlaceholder">这里会显示小说章节审查报告；没有正文时会说明原因。</div></div>
+          </div>
+          <div class="graphPane graph-network" hidden>
+            <div class="relGraphToolbar">
+              <div class="relGraphToolbarGroup">
+                <label class="relGraphChapterLabel">截断章节
+                  <input id="relGraphChapterInput" type="number" min="1" placeholder="最新章" />
+                </label>
+                <button id="loadRelationshipGraph" type="button" class="primary small" disabled>生成 / 刷新关系图</button>
+                <button id="relGraphZoomIn" type="button" class="ghost small" title="放大">＋</button>
+                <button id="relGraphZoomOut" type="button" class="ghost small" title="缩小">－</button>
+                <button id="relGraphResetView" type="button" class="ghost small">重置视图</button>
+              </div>
+              <div id="relGraphFilters" class="relGraphFilters" aria-label="按关系类型筛选"></div>
+            </div>
+            <div class="relGraphWorkspace">
+              <div class="relGraphStageWrap">
+                <div id="relGraphCanvas" class="relGraphCanvas"><div class="bridgePlaceholder">读取小说项目后点击“生成 / 刷新关系图”，即可交互式查看人物关系网络（支持拖拽节点、滚轮缩放、点击节点/连线查看原文证据）。</div></div>
+                <div id="relGraphMetaBar" class="relGraphMetaBar">未加载人物网络</div>
+              </div>
+              <aside id="relGraphInspector" class="relGraphInspector">
+                <div class="bridgePlaceholder">点击画布中的任意人物节点或关系连线，这里会展示人物档案、关系类型与原文证据。</div>
+              </aside>
+            </div>
           </div>
           <div class="graphPane graph-obsidian" hidden>
             <label>Obsidian Vault（可选）<input id="webnovelObsidianVaultPath" placeholder="留空则使用 OBSIDIAN_VAULT_PATH 或默认 Vault；仅导出时会写文件" /></label>
@@ -500,6 +569,35 @@
                     <span id="realNovelPipelineArtifactMeta">开始后，这里显示当前阶段产物。</span>
                   </div>
                   <pre id="realNovelPipelineArtifact">尚未创建服务端七阶段流水线。</pre>
+                  <div id="realNovelRevisionControls" class="realNovelRevisionControls" hidden>
+                    <button id="toggleRevisionManualEdit" type="button" class="ghost small">人工微调正文</button>
+                    <button id="toggleRevisionDiff" type="button" class="ghost small" hidden>改动对比</button>
+                    <button id="adoptRevisionAndSettle" type="button" class="ghost small realNovelAdoptBtn">人工采纳当前稿并沉淀</button>
+                  </div>
+                  <div id="realNovelPipelineRevisionEditorWrap" class="realNovelRevisionEditorWrap" hidden>
+                    <div class="realNovelRevisionEditorHead">
+                      <span id="realNovelRevisionCharCount">0 字</span>
+                      <small>直接修改当前返修稿；可保存后重新语义复审，或直接采纳进入第 7 步沉淀。</small>
+                    </div>
+                    <textarea id="realNovelPipelineRevisionEditor" class="realNovelRevisionEditor" rows="16" placeholder="在这里微调本章返修正文..."></textarea>
+                    <div class="realNovelRevisionEditorActions">
+                      <button id="saveRevisionEditAndReverify" type="button" class="primary small">保存修改并重新复审</button>
+                      <button id="saveRevisionEditOnly" type="button" class="ghost small">仅保存微调稿</button>
+                      <button id="adoptEditedRevisionAndSettle" type="button" class="ghost small realNovelAdoptBtn">采纳修改稿并执行沉淀</button>
+                      <button id="cancelRevisionManualEdit" type="button" class="ghost small">取消</button>
+                    </div>
+                  </div>
+                  <div id="realNovelRevisionDiffWrap" class="realNovelRevisionDiffWrap" hidden>
+                    <div class="realNovelRevisionDiffHead">
+                      <div class="realNovelRevisionDiffModes">
+                        <button id="diffBaselineDraft" type="button" class="ghost small active" data-diff-baseline="draft">初稿 vs 返修</button>
+                        <button id="diffBaselinePrevious" type="button" class="ghost small" data-diff-baseline="previous" hidden>上轮返修 vs 本轮</button>
+                        <label class="realNovelDiffFilter"><input id="revisionDiffOnlyChanges" type="checkbox" checked /> 仅看改动</label>
+                      </div>
+                      <span id="realNovelRevisionDiffSummary">对比就绪</span>
+                    </div>
+                    <div id="realNovelRevisionDiffBody" class="realNovelRevisionDiffBody"></div>
+                  </div>
                   <details id="novelContextChecklist" hidden>
                     <summary>本章写作依据与知情边界</summary>
                     <pre id="novelContextChecklistText"></pre>
@@ -793,6 +891,22 @@
               </div>
             </details>
           </section>
+          <section class="serialControlPanel">
+            <details class="serialModeDisclosure" id="chapterVersionsDock">
+              <summary>
+                <span>版本管理</span>
+                <small>查看、回滚或归档历史草稿</small>
+              </summary>
+              <div class="chapterVersionsBody">
+                <div class="chapterVersionsActions">
+                  <button id="refreshChapterVersions" type="button" class="ghost small">刷新版本列表</button>
+                  <button id="pruneChapterVersions" type="button" class="ghost small">归档全部旧草稿</button>
+                </div>
+                <span id="chapterVersionsStatus" class="statusText" role="status" aria-live="polite">展开后可查看本项目各章保存快照</span>
+                <div id="chapterVersionsList" class="chapterVersionsList"></div>
+              </div>
+            </details>
+          </section>
           <section class="serialControlPanel serialReviewPanel">
             <div class="serialPanelHead">
               <p class="cardLabel">Review Mode</p>
@@ -919,7 +1033,7 @@
     </div>
   </main>
 
-  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3-obsidian-sync-1-path-picker-1-rhythm-retry-2-stage-retry-1-author-prefs-1"></script>
+  <script type="module" src="/app.js?v=model-discovery-1-novel-engine-router-2-execution-state-1-serial-pipeline-recovery-6-api-create-1-api-delete-3-project-isolation-1-context-isolation-4-master-outline-3-api-safe-skills-1-novel-quality-3-obsidian-sync-1-path-picker-1-rhythm-retry-2-stage-retry-1-author-prefs-1-manual-revision-1-memory-backfill-1-p1-1-p2-1"></script>
     <!-- app.js cache token includes pipeline-jobs-1 via query below -->
     <!-- cache-bust: pipeline-jobs-1 -->
 <script type="module" src="/particle-background.mjs?v=1"></script>

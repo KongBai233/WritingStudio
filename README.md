@@ -6,11 +6,11 @@
 
 *七阶段受控流水线 · 证据绑定双审闭环 · 状态账本与跨章记忆 · Obsidian 项目隔离同步*
 
-![Release](https://img.shields.io/badge/Release-v1.0.4-ff7675?style=flat-square&logo=github&logoColor=white)
+![Release](https://img.shields.io/badge/Release-v1.0.5-ff7675?style=flat-square&logo=github&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 ![Node.js](https://img.shields.io/badge/Node.js-%3E%3D23-339933?style=flat-square&logo=node.js&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/Runtime_Deps-Zero-00b894?style=flat-square)
-![Tests](https://img.shields.io/badge/Node_Tests-834_Cases-0984e3?style=flat-square)
+![Tests](https://img.shields.io/badge/Node_Tests-883_Cases-0984e3?style=flat-square)
 ![API](https://img.shields.io/badge/LLM_API-OpenAI_Compatible-6c5ce7?style=flat-square)
 ![Obsidian](https://img.shields.io/badge/Obsidian-Vault_Sync-7c3aed?style=flat-square&logo=obsidian&logoColor=white)
 
@@ -104,7 +104,7 @@ flowchart LR
 ## 快速开始
 
 ### 方式一：Windows 独立可执行文件（推荐，免安装 Node.js）
-前往 [GitHub Releases](https://github.com/KongBai233/WritingStudio/releases/tag/v1.0.4) 下载 `HermesWritingStudio-v1.0.4-win-x64.exe`，双击即可自动启动本地服务并打开浏览器（支持 `--port <端口>`、`--no-browser`、`--version` 参数；也可通过 `npm run build:exe` 自行构建）。
+前往 [GitHub Releases](https://github.com/KongBai233/WritingStudio/releases/tag/v1.0.5) 下载 `HermesWritingStudio-v1.0.5-win-x64.exe`，双击即可自动启动本地服务并打开浏览器（支持 `--port <端口>`、`--no-browser`、`--version` 参数；也可通过 `npm run build:exe` 自行构建）。
 
 ### 方式二：从源码运行
 
@@ -167,7 +167,7 @@ npm start
 | `novel-writing-benchmark.mjs` / `novel-sequential-check.mjs` / `scripts/` / `evals/` | 原创中文样章匿名 A/B 评测与隔离连续三章诊断工具 |
 | `public/` | 原生前端工作台（含 `obsidian-ui.mjs`、`novel-execution-state.mjs`、`particle-background.mjs`） |
 | `webnovel-writer/` | 内嵌长篇网文插件、Python 工具链与 React 19 + Vite + ECharts 可视化看板 |
-| `test/` | Node 自动化测试套件（106 个测试文件，834 项用例） |
+| `test/` | Node 自动化测试套件（115 个测试文件，883 项用例） |
 | `docs/` / `openspec/` | 架构说明、验证边界文档与 OpenSpec 变更规格 |
 
 ---
@@ -175,7 +175,7 @@ npm start
 ## 测试与评测
 
 ```bash
-# 运行全量 Node 回归测试（834 项用例，零外部依赖）
+# 运行全量 Node 回归测试（883 项用例，零外部依赖）
 npm test
 
 # 查看样章对照基准计划（不调用模型；显式追加 --live 才调用当前配置的模型）

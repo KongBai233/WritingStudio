@@ -29,6 +29,8 @@ import {
 import { parseChapterNumber } from './chapter-number.mjs?v=chapter-number-1';
 import { createObsidianUiController } from './obsidian-ui.mjs?v=obsidian-ui-2';
 import { createPathPickerController } from './path-picker-ui.mjs?v=path-picker-1';
+import { computeParagraphDiff, findEvidenceRange, summarizeParagraphDiff } from './revision-diff.mjs?v=revision-diff-1';
+import { mountRelationshipGraphSvg, relationStyleFor } from './relationship-graph.mjs?v=rel-graph-1';
 
 const $ = (id) => document.getElementById(id);
 let allSkills = [];
@@ -41,6 +43,9 @@ let currentWebnovelProjectInfo = null;
 let lastWebnovelQueryResult = null;
 let lastWebnovelObsidianPageResult = null;
 let lastWebnovelObsidianOverviewResult = null;
+let lastWebnovelRelationshipGraphResult = null;
+let activeRelationshipGraphController = null;
+let activeRelationshipGraphFilter = '';
 let localPathAutoReadTimer = null;
 let lastDetectedLocalPath = '';
 let lastAutoBridgeProjectRoot = '';
@@ -48,6 +53,7 @@ let serialState = { active: false, status: 'idle', total: 0, remaining: 0, nextC
 let novelProjectSessionEpoch = 0;
 let novelStructureGateState = { status: 'unchecked', inspection: null, projectPath: '', projectId: '', chapterNumber: 1, continuation: null };
 let modelProfiles = [];
+let stageModelRoutes = { planning: '', prose: '', review: '' };
 let discoveredModels = [];
 let discoveredModelQuery = '';
 let selectedProfileId = '';
@@ -283,7 +289,10 @@ const novelWorkflowDefinitions = {
   }
 };
 function setGraphTab(tab = 'query') {
-  const key = tab === 'obsidian' ? 'obsidian' : 'query';
+  const key = tab === 'obsidian' ? 'obsidian' : (tab === 'network' ? 'network' : 'query');
+  if (key === 'network' && currentWebnovelProjectInfo?.projectRoot && !lastWebnovelRelationshipGraphResult && typeof loadWebnovelRelationshipGraphAction === 'function') {
+    queueMicrotask(() => loadWebnovelRelationshipGraphAction());
+  }
   activeGraphTab = key;
   document.querySelectorAll('[data-graph-tab]').forEach(btn => {
     const active = btn.dataset.graphTab === key;
@@ -1540,9 +1549,68 @@ async function discoverModels() {
     }
   }
 }
+function renderStageModelRoutes(config = {}) {
+  const routes = config.stageModelRoutes || stageModelRoutes || {};
+  stageModelRoutes = {
+    planning: String(routes.planning || ''),
+    prose: String(routes.prose || ''),
+    review: String(routes.review || '')
+  };
+  const mapping = [
+    ['stageRoutePlanning', 'planning'],
+    ['stageRouteProse', 'prose'],
+    ['stageRouteReview', 'review']
+  ];
+  const validIds = new Set(modelProfiles.map(p => p.id));
+  for (const [elId, key] of mapping) {
+    const select = $(elId);
+    if (!select) continue;
+    const active = validIds.has(stageModelRoutes[key]) ? stageModelRoutes[key] : '';
+    const optionsHtml = [
+      '<option value="">跟随主 API（默认）</option>',
+      ...modelProfiles.map(p => {
+        const label = [p.name || '未命名 API', p.model || p.provider].filter(Boolean).join(' · ');
+        return `<option value="${escapeHtml(p.id)}">${escapeHtml(label)}</option>`;
+      })
+    ].join('');
+    select.innerHTML = optionsHtml;
+    select.value = active;
+  }
+}
+async function saveStageModelRoutes() {
+  const payload = {
+    planning: String($('stageRoutePlanning')?.value || ''),
+    prose: String($('stageRouteProse')?.value || ''),
+    review: String($('stageRouteReview')?.value || '')
+  };
+  const statusEl = $('stageModelRoutesStatus');
+  if (statusEl) {
+    statusEl.className = 'statusText';
+    statusEl.textContent = '正在保存阶段模型路由...';
+  }
+  try {
+    const { config } = await api('/api/config', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'updateStageRoutes', stageModelRoutes: payload })
+    });
+    renderModelProfiles(config);
+    if (statusEl) {
+      statusEl.className = 'statusText ok';
+      statusEl.textContent = '已保存分阶段模型路由';
+    }
+    return config;
+  } catch (error) {
+    if (statusEl) {
+      statusEl.className = 'statusText error';
+      statusEl.textContent = error.message;
+    }
+    return null;
+  }
+}
 function renderModelProfiles(config = {}) {
   modelProfiles = config.modelProfiles || [];
   currentModelProfileId = config.currentProfileId || '';
+  renderStageModelRoutes(config);
   const current = modelProfiles.find(p => p.id === currentModelProfileId) || modelProfiles[0];
   const backupCount = Math.max(modelProfiles.length - 1, 0);
   if ($('currentModelBadge')) $('currentModelBadge').textContent = current ? `主 API：${current.name}${current.model ? ` · ${current.model}` : ''}` : '主 API：未配置';
@@ -1983,7 +2051,7 @@ async function requestRealNovelPipeline(path, options = {}) {
     expectedProjectEpoch = novelProjectSessionEpoch,
     ...fetchOptions
   } = options;
-  const pipelineIdRequest = /^\/api\/novel-pipelines\/[^/?]+(?:\/(?:execute|confirm|retry|reverify|auto-run|stop|serial-batch))?(?:\?|$)/.test(path)
+  const pipelineIdRequest = /^\/api\/novel-pipelines\/[^/?]+(?:\/(?:execute|confirm|retry|reverify|revision-edit|adopt-revision|auto-run|stop|serial-batch))?(?:\?|$)/.test(path)
     && !/^\/api\/novel-pipelines\/recoverable(?:[/?]|$)/.test(path);
   if (pipelineIdRequest && (!String(expectedProjectPath || '').trim() || !String(expectedProjectId || '').trim())) {
     throw new Error('访问小说流水线前必须先读取当前项目目录并确认项目身份');
@@ -2194,6 +2262,205 @@ function renderNovelContextChecklist(pipeline, stage) {
     : '此记录尚未记录本章上下文清单；新执行的写章、审查或返修阶段会生成。';
 }
 
+let activeRevisionDiffBaseline = 'draft';
+function canCompareRevisionDiff(pipeline = currentNovelPipeline) {
+  if (!pipeline?.id) return false;
+  const rev = String(pipeline.stages?.revision?.output || '').trim();
+  const draft = String(pipeline.stages?.draft?.output || '').trim();
+  const prev = String(pipeline.stages?.revision?.previousOutput || '').trim();
+  return Boolean(rev && (draft || prev));
+}
+function closeRevisionDiffPanel() {
+  const wrap = $('realNovelRevisionDiffWrap');
+  const body = $('realNovelRevisionDiffBody');
+  const toggle = $('toggleRevisionDiff');
+  if (wrap) {
+    wrap.hidden = true;
+    delete wrap.dataset.pipelineId;
+  }
+  if (body) body.innerHTML = '';
+  if (toggle) toggle.textContent = '改动对比';
+}
+function renderRevisionDiffPanel(highlightEvidence = '') {
+  const wrap = $('realNovelRevisionDiffWrap');
+  const body = $('realNovelRevisionDiffBody');
+  const summaryEl = $('realNovelRevisionDiffSummary');
+  const prevBtn = $('diffBaselinePrevious');
+  const draftBtn = $('diffBaselineDraft');
+  if (!wrap || !body || !canCompareRevisionDiff(currentNovelPipeline)) return;
+  const rev = String(currentNovelPipeline.stages?.revision?.output || '');
+  const draft = String(currentNovelPipeline.stages?.draft?.output || '');
+  const prev = String(currentNovelPipeline.stages?.revision?.previousOutput || '');
+  const hasPrevious = Boolean(prev && prev.trim() !== rev.trim());
+  if (prevBtn) prevBtn.hidden = !hasPrevious;
+  if (activeRevisionDiffBaseline === 'previous' && !hasPrevious) activeRevisionDiffBaseline = 'draft';
+  if (draftBtn) draftBtn.classList.toggle('active', activeRevisionDiffBaseline !== 'previous');
+  if (prevBtn) prevBtn.classList.toggle('active', activeRevisionDiffBaseline === 'previous');
+  const baselineText = activeRevisionDiffBaseline === 'previous' && hasPrevious ? prev : draft;
+  const baselineLabel = activeRevisionDiffBaseline === 'previous' && hasPrevious ? '上轮返修' : '初稿';
+  const diff = computeParagraphDiff(baselineText, rev);
+  if (summaryEl) summaryEl.textContent = summarizeParagraphDiff(diff, baselineLabel, '当前返修');
+  const onlyChanges = Boolean($('revisionDiffOnlyChanges')?.checked && !highlightEvidence);
+  const rows = onlyChanges ? diff.ops.filter(op => op.type !== 'equal') : diff.ops;
+  if (!rows.length) {
+    body.innerHTML = '<div class="revisionDiffRow revisionDiffRow--equal">当前返修稿与对比基线内容完全一致，暂无段落改动。</div>';
+    return;
+  }
+  const needle = String(highlightEvidence || '').trim();
+  let locatedIndex = -1;
+  if (needle) {
+    locatedIndex = rows.findIndex(op => op.type !== 'removed' && Boolean(findEvidenceRange(op.text, needle)));
+    if (locatedIndex < 0) {
+      locatedIndex = rows.findIndex(op => Boolean(findEvidenceRange(op.text, needle)));
+    }
+  }
+  body.innerHTML = rows.map((op, index) => {
+    const prefix = op.type === 'added' ? '+ ' : (op.type === 'removed' ? '- ' : '  ');
+    const locatedClass = index === locatedIndex ? ' revisionDiffRow--located' : '';
+    return `<div class="revisionDiffRow revisionDiffRow--${op.type}${locatedClass}" data-diff-row="${index}">${escapeHtml(prefix + op.text)}</div>`;
+  }).join('');
+  if (locatedIndex >= 0) {
+    const targetEl = body.querySelector(`[data-diff-row="${locatedIndex}"]`);
+    targetEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+function openRevisionDiffPanel(highlightEvidence = '') {
+  if (!canCompareRevisionDiff(currentNovelPipeline)) {
+    return setStatus('当前没有可用于对比的初稿与返修正文', 'error');
+  }
+  closeRevisionManualEditor();
+  const wrap = $('realNovelRevisionDiffWrap');
+  const toggle = $('toggleRevisionDiff');
+  if (!wrap) return;
+  if (highlightEvidence && $('revisionDiffOnlyChanges')) {
+    $('revisionDiffOnlyChanges').checked = false;
+  }
+  wrap.dataset.pipelineId = currentNovelPipeline.id;
+  wrap.hidden = false;
+  if (toggle) toggle.textContent = '收起对比';
+  renderRevisionDiffPanel(highlightEvidence);
+}
+function locateRevisionEvidenceInUi(evidence = '') {
+  const quote = String(evidence || '').trim();
+  if (!quote) return setStatus('该问题没有可定位的原文证据', 'error');
+  const revisionText = String(currentNovelPipeline?.stages?.revision?.output || '');
+  if (!revisionText) return setStatus('当前流水线尚未生成返修正文', 'error');
+  const range = findEvidenceRange(revisionText, quote);
+  if (canManuallyManageRevision(currentNovelPipeline)) {
+    openRevisionManualEditor();
+    const editor = $('realNovelPipelineRevisionEditor');
+    if (editor && range) {
+      editor.focus();
+      editor.setSelectionRange(range.start, range.end);
+      const beforeLines = revisionText.slice(0, range.start).split('\n').length;
+      const totalLines = Math.max(1, revisionText.split('\n').length);
+      editor.scrollTop = Math.max(0, Math.floor((editor.scrollHeight * (beforeLines - 2)) / totalLines));
+      editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setStatus('已在人工微调编辑器中选中对应原文', 'ok');
+      return;
+    }
+  }
+  if (canCompareRevisionDiff(currentNovelPipeline)) {
+    openRevisionDiffPanel(quote);
+    $('realNovelRevisionDiffWrap')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setStatus(range ? '已在改动对比视图中定位到对应段落' : '已打开改动对比视图', 'ok');
+    return;
+  }
+  setStatus(range ? '已匹配到正文片段' : '未能精确定位该片段，请手动对照正文', range ? 'ok' : 'error');
+}
+function canManuallyManageRevision(pipeline = currentNovelPipeline) {
+  if (!pipeline?.id) return false;
+  if (['running', 'completed'].includes(pipeline.status)) return false;
+  if (pipeline.stages?.settle?.status === 'completed') return false;
+  if (pipeline.stages?.revision?.persistencePending) return false;
+  return Boolean(String(pipeline.stages?.revision?.output || '').trim());
+}
+function updateRevisionEditorCharCount() {
+  const editor = $('realNovelPipelineRevisionEditor');
+  const counter = $('realNovelRevisionCharCount');
+  if (!editor || !counter) return;
+  const count = [...String(editor.value || '').trim()].length;
+  const target = Number.parseInt(currentNovelPipeline?.targetLength || currentNovelPipeline?.inputSnapshot?.targetLength || '', 10);
+  counter.textContent = Number.isFinite(target) && target > 0
+    ? `当前 ${count} 字 / 目标 ${target} 字`
+    : `当前 ${count} 字`;
+}
+function closeRevisionManualEditor() {
+  const wrap = $('realNovelPipelineRevisionEditorWrap');
+  const editor = $('realNovelPipelineRevisionEditor');
+  const artifact = $('realNovelPipelineArtifact');
+  const toggle = $('toggleRevisionManualEdit');
+  if (wrap) {
+    wrap.hidden = true;
+    delete wrap.dataset.pipelineId;
+  }
+  if (editor) editor.value = '';
+  if (artifact) artifact.hidden = false;
+  if (toggle) toggle.textContent = '人工微调正文';
+}
+function openRevisionManualEditor() {
+  if (!canManuallyManageRevision(currentNovelPipeline)) {
+    return setStatus('当前没有可人工微调的返修正文', 'error');
+  }
+  const wrap = $('realNovelPipelineRevisionEditorWrap');
+  const editor = $('realNovelPipelineRevisionEditor');
+  const artifact = $('realNovelPipelineArtifact');
+  const toggle = $('toggleRevisionManualEdit');
+  if (!wrap || !editor) return;
+  if (wrap) {
+    closeRevisionDiffPanel();
+    editor.value = String(currentNovelPipeline.stages.revision.output || '');
+    wrap.dataset.pipelineId = currentNovelPipeline.id;
+    wrap.hidden = false;
+    if (artifact) artifact.hidden = true;
+    if (toggle) toggle.textContent = '收起编辑';
+    updateRevisionEditorCharCount();
+    editor.focus();
+  }
+}
+function syncRevisionManualControls(pipeline = currentNovelPipeline) {
+  const controls = $('realNovelRevisionControls');
+  const wrap = $('realNovelPipelineRevisionEditorWrap');
+  const diffWrap = $('realNovelRevisionDiffWrap');
+  const toggle = $('toggleRevisionManualEdit');
+  const diffToggle = $('toggleRevisionDiff');
+  const adoptBtn = $('adoptRevisionAndSettle');
+  const allowed = canManuallyManageRevision(pipeline);
+  const canDiff = canCompareRevisionDiff(pipeline);
+  if (controls) controls.hidden = !allowed && !canDiff;
+  if (toggle) toggle.hidden = !allowed;
+  if (adoptBtn) adoptBtn.hidden = !allowed;
+  if (diffToggle) diffToggle.hidden = !canDiff;
+  if (!allowed || (wrap && !wrap.hidden && wrap.dataset.pipelineId !== pipeline?.id)) {
+    closeRevisionManualEditor();
+  }
+  if (!canDiff || (diffWrap && !diffWrap.hidden && diffWrap.dataset.pipelineId !== pipeline?.id)) {
+    closeRevisionDiffPanel();
+  } else if (diffWrap && !diffWrap.hidden) {
+    renderRevisionDiffPanel();
+  }
+  const busy = realNovelPipelineBusy || pipeline?.status === 'running';
+  for (const id of [
+    'toggleRevisionManualEdit',
+    'adoptRevisionAndSettle',
+    'saveRevisionEditAndReverify',
+    'saveRevisionEditOnly',
+    'adoptEditedRevisionAndSettle',
+    'cancelRevisionManualEdit'
+  ]) {
+    if ($(id)) $(id).disabled = busy || !allowed;
+  }
+  if (diffToggle) {
+    diffToggle.disabled = !canDiff;
+    diffToggle.textContent = diffWrap && !diffWrap.hidden ? '收起对比' : '改动对比';
+  }
+  if (toggle && wrap) {
+    toggle.textContent = wrap.hidden ? '人工微调正文' : '收起编辑';
+  }
+  if (adoptBtn && allowed) {
+    adoptBtn.textContent = pipeline?.status === 'blocked' ? '人工采纳当前稿并沉淀' : '直接采纳并沉淀';
+  }
+}
 function renderRealNovelPipeline() {
   const mount = $('serialSkillOrchestrationFlow');
   if (mount) renderRealNovelPipelineMount(mount);
@@ -2218,6 +2485,7 @@ function renderRealNovelPipeline() {
     artifact.textContent = '尚未创建服务端七阶段流水线。';
     artifactTitle.textContent = '阶段产物';
     artifactMeta.textContent = '开始后，这里显示当前阶段产物。';
+    if (typeof syncRevisionManualControls === 'function') syncRevisionManualControls(null);
     renderNovelExecutionRouter();
     return;
   }
@@ -2234,6 +2502,7 @@ function renderRealNovelPipeline() {
     ? artifactState.error
     : `流水线 ${pipeline.id} · 第 ${pipeline.chapterNumber} 章`;
   artifact.textContent = artifactState?.output || artifactState?.error || '当前阶段尚未生成产物。';
+  if (typeof syncRevisionManualControls === 'function') syncRevisionManualControls(pipeline);
   if (realNovelPipelineBusy || pipeline.status === 'running') {
     const activeStageKey = pipeline.currentStage || pipeline.nextStage;
     const activeStageState = activeStageKey ? pipeline.stages?.[activeStageKey] : null;
@@ -2352,6 +2621,113 @@ async function createRealNovelPipeline() {
       }
     }
   }
+async function saveManualRevisionEdit({ reverify = false } = {}) {
+  if (!canManuallyManageRevision(currentNovelPipeline)) {
+    return setStatus('当前没有可人工微调的返修正文', 'error');
+  }
+  const editor = $('realNovelPipelineRevisionEditor');
+  const editedText = String(editor?.value || '').trim();
+  if (!editedText) {
+    return setStatus('微调后的正文不能为空', 'error');
+  }
+  const editProjectEpoch = novelProjectSessionEpoch;
+  const editPipelineId = currentNovelPipeline.id;
+  realNovelPipelineBusy = true;
+  renderRealNovelPipeline();
+  try {
+    setStatus(reverify ? '正在保存人工微调稿并重新进行语义复审...' : '正在保存人工微调稿...', '');
+    const rhythmProfile = $('rhythmProfile')?.value || '';
+    const data = await requestRealNovelPipeline(
+      `/api/novel-pipelines/${encodeURIComponent(editPipelineId)}/revision-edit`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          output: editedText,
+          reverify,
+          ...(rhythmProfile ? { rhythmProfile } : {})
+        })
+      }
+    );
+    closeRevisionManualEditor();
+    const publicationAssessment = data.pipeline?.stages?.revision?.publicationAssessment;
+    lastRunResult = { ...(lastRunResult || {}), output: data.pipeline?.stages?.revision?.output || editedText, pipeline: data.pipeline, publicationAssessment };
+    if (publicationAssessment) renderNovelPublicationAssessment(publicationAssessment);
+    updateChapterSaveDock(lastRunResult);
+    const statusLabel = novelPublicationStatusLabels[publicationAssessment?.status] || '尚未评估';
+    if (reverify) {
+      setStatus(
+        data.pipeline?.status === 'pending' && data.pipeline?.nextStage === 'settle'
+          ? `人工修改已通过复审（${statusLabel}），阻塞已解除，可点击「继续自动技能链」完成沉淀`
+          : `人工修改已保存并完成复审：${statusLabel}`,
+        'ok'
+      );
+    } else {
+      setStatus('人工微调稿已保存，可点击「重新语义复审」或「人工采纳当前稿并沉淀」', 'ok');
+    }
+    return data.pipeline;
+  } catch (error) {
+    setStatus(error.message, 'error');
+    return null;
+  } finally {
+    if (editProjectEpoch === novelProjectSessionEpoch && currentNovelPipeline?.id === editPipelineId) {
+      realNovelPipelineBusy = false;
+      renderRealNovelPipeline();
+    }
+  }
+}
+async function adoptCurrentRevisionAndSettle({ useEditor = false } = {}) {
+  if (!canManuallyManageRevision(currentNovelPipeline)) {
+    return setStatus('当前没有可采纳的返修正文', 'error');
+  }
+  const editor = $('realNovelPipelineRevisionEditor');
+  const editedText = useEditor ? String(editor?.value || '').trim() : '';
+  if (useEditor && !editedText) {
+    return setStatus('微调后的正文不能为空', 'error');
+  }
+  const confirmMessage = useEditor
+    ? '确认采纳你修改后的正文并立即执行第 7 步「沉淀」？\n\n说明：系统将保留修改稿、按配置保存章节并写入项目记忆，同时如实保留自动检查状态，不会伪造通过标记。'
+    : '确认人工采纳当前返修稿并立即执行第 7 步「沉淀」？\n\n说明：系统将放行当前稿件进入沉淀并写入项目记忆，同时如实保留自动检查状态，不会伪造通过标记。';
+  if (typeof window?.confirm === 'function' && !window.confirm(confirmMessage)) return null;
+  const adoptProjectEpoch = novelProjectSessionEpoch;
+  const adoptPipelineId = currentNovelPipeline.id;
+  let accepted = false;
+  realNovelPipelineBusy = true;
+  renderRealNovelPipeline();
+  scheduleRealNovelPipelineRefresh();
+  try {
+    setStatus('已人工采纳当前稿件，正在启动第 7 步「沉淀」...', '');
+    const data = await requestRealNovelPipeline(
+      `/api/novel-pipelines/${encodeURIComponent(adoptPipelineId)}/adopt-revision`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          ...(useEditor ? { output: editedText } : {}),
+          chapterSaveRoot: $('chapterSaveRoot')?.value || '',
+          runSettle: true
+        })
+      }
+    );
+    closeRevisionManualEditor();
+    accepted = Boolean(data.accepted || data.running);
+    if (accepted) {
+      setStatus('已人工采纳当前稿件，服务端正在执行第 7 步「沉淀」，进度会自动刷新', 'ok');
+      return data.pipeline;
+    }
+    if (data.pipeline?.status === 'completed') await handoffRealNovelPipelineResult();
+    return data.pipeline;
+  } catch (error) {
+    setStatus(error.message, 'error');
+    return null;
+  } finally {
+    if (!accepted
+      && adoptProjectEpoch === novelProjectSessionEpoch
+      && currentNovelPipeline?.id === adoptPipelineId) {
+      realNovelPipelineBusy = false;
+      stopRealNovelPipelineRefresh();
+      renderRealNovelPipeline();
+    }
+  }
+}
 async function stopAutomaticRealNovelPipeline() {
   if (!currentNovelPipeline?.id || !['pending', 'running'].includes(currentNovelPipeline.status)) return null;
   const data = await requestRealNovelPipeline(`/api/novel-pipelines/${encodeURIComponent(currentNovelPipeline.id)}/stop`, { method: 'POST' });
@@ -2826,6 +3202,7 @@ function customSelectAccessibleLabel(select) {
 
 function initCustomSelects() {
   document.querySelectorAll('select').forEach(select => {
+    if (select.dataset.nativeSelect === 'true') return;
     if (select.dataset.customSelectReady === 'true') return;
 
     const label = customSelectAccessibleLabel(select);
@@ -3466,8 +3843,22 @@ function resetProjectSessionState() {
     state.lastAutoMounted = [];
     state.lastAutoMountRecord = null;
   });
+  if ($('realNovelPipelineRevisionEditor')) $('realNovelPipelineRevisionEditor').value = '';
+  if ($('realNovelPipelineRevisionEditorWrap')) {
+    $('realNovelPipelineRevisionEditorWrap').hidden = true;
+    delete $('realNovelPipelineRevisionEditorWrap').dataset?.pipelineId;
+  }
+  if ($('realNovelRevisionControls')) $('realNovelRevisionControls').hidden = true;
+  if ($('realNovelRevisionDiffWrap')) {
+    $('realNovelRevisionDiffWrap').hidden = true;
+    delete $('realNovelRevisionDiffWrap').dataset?.pipelineId;
+  }
+  if ($('realNovelRevisionDiffBody')) $('realNovelRevisionDiffBody').innerHTML = '';
+  if ($('realNovelPipelineArtifact')) $('realNovelPipelineArtifact').hidden = false;
   if ($('chapterSaveStatus')) $('chapterSaveStatus').textContent = '';
   if ($('chapterOptimizeStatus')) $('chapterOptimizeStatus').textContent = '等待优化任务';
+  if ($('chapterVersionsStatus')) $('chapterVersionsStatus').textContent = '展开后可查看本项目各章保存快照';
+  if ($('chapterVersionsList')) $('chapterVersionsList').innerHTML = '';
   if ($('projectMemoryStatus')) {
     $('projectMemoryStatus').className = 'statusText';
     $('projectMemoryStatus').textContent = '';
@@ -3519,7 +3910,22 @@ function updateProjectMemoryActionState() {
   const inputPath = ($('localPath')?.value || '').trim().replace(/[\\/]+$/, '');
   const loadedPath = String(localImportResult?.path || '').trim().replace(/[\\/]+$/, '');
   const pathMatchesLoadedProject = Boolean(inputPath) && (!loadedPath || inputPath === loadedPath);
-  button.disabled = !currentProjectMemoryPath() || !pathMatchesLoadedProject;
+  const backfillBtn = $('backfillProjectMemory');
+  const ready = Boolean(currentProjectMemoryPath() && pathMatchesLoadedProject);
+  button.disabled = !ready;
+  if (backfillBtn) {
+    backfillBtn.disabled = !ready || backfillBtn.dataset.busy === 'true';
+    if (!ready) backfillBtn.textContent = '补全缺失沉淀';
+  }
+  const hasChapters = ready && Number(currentWebnovelProjectInfo?.chapterCount || localImportResult?.projectInfo?.chapterCount || 0) > 0;
+  for (const id of ['exportBookTxt', 'exportBookMd', 'exportBookEpub']) {
+    const btn = $(id);
+    if (btn) btn.disabled = !hasChapters || btn.dataset.busy === 'true';
+  }
+  if (!ready && $('bookExportStatus')) {
+    $('bookExportStatus').textContent = '';
+    $('bookExportStatus').className = 'statusText';
+  }
 }
 function handleLocalPathIdentityChange() {
   const nextProjectPath = normalizeNovelProjectPath($('localPath')?.value || '');
@@ -3544,6 +3950,109 @@ function setProjectMemoryStatus(message = '', tone = '') {
   if (!status) return;
   status.className = `statusText${tone ? ` ${tone}` : ''}`;
   status.textContent = message;
+}
+function renderProjectMemoryCoverage(coverage = null) {
+  const backfillBtn = $('backfillProjectMemory');
+  if (!coverage || typeof coverage !== 'object') {
+    if (backfillBtn) backfillBtn.textContent = '补全缺失沉淀';
+    return;
+  }
+  const missing = Array.isArray(coverage.missingChapters) ? coverage.missingChapters : [];
+  if (backfillBtn) {
+    backfillBtn.textContent = missing.length
+      ? `补全缺失沉淀（${missing.length} 章）`
+      : '沉淀已完整';
+  }
+  if (missing.length) {
+    const labels = missing.slice(0, 6).map(item => `第${item.chapter}章`).join('、');
+    const suffix = missing.length > 6 ? ` 等 ${missing.length} 章` : '';
+    setProjectMemoryStatus(`已有 ${coverage.totalChapters} 章正文，其中 ${labels}${suffix} 尚未沉淀`, '');
+  } else if (coverage.totalChapters > 0) {
+    setProjectMemoryStatus(`已有 ${coverage.totalChapters} 章正文，历史沉淀已全部覆盖`, 'ok');
+  }
+}
+async function refreshProjectMemoryCoverage() {
+  const projectPath = currentProjectMemoryPath();
+  const projectId = currentProjectMemoryId();
+  if (!projectPath || !projectId) return null;
+  const memoryProjectEpoch = novelProjectSessionEpoch;
+  const memoryProjectPath = normalizeNovelProjectPath(projectPath);
+  const memoryProjectId = projectId;
+  const memoryProjectMatches = () => memoryProjectEpoch === novelProjectSessionEpoch
+    && memoryProjectPath === normalizeNovelProjectPath(currentProjectMemoryPath())
+    && memoryProjectId === currentProjectMemoryId();
+  try {
+    const { coverage } = await api('/api/project-memory/status', {
+      method: 'POST',
+      body: JSON.stringify({ path: projectPath, projectId })
+    });
+    if (!memoryProjectMatches()) return null;
+    renderProjectMemoryCoverage(coverage);
+    return coverage;
+  } catch {
+    return null;
+  }
+}
+async function backfillProjectMemory() {
+  const projectPath = currentProjectMemoryPath();
+  const projectId = currentProjectMemoryId();
+  if (!projectPath || !projectId) {
+    setProjectMemoryStatus('请先读取一个项目文件夹', 'error');
+    return null;
+  }
+  if (currentNovelPipeline?.status === 'running' || serialState.active) {
+    setProjectMemoryStatus('当前创作流水线仍在执行，请完成或停止后再补全沉淀', 'error');
+    return null;
+  }
+  const memoryProjectEpoch = novelProjectSessionEpoch;
+  const memoryProjectPath = normalizeNovelProjectPath(projectPath);
+  const memoryProjectId = projectId;
+  const memoryProjectMatches = () => memoryProjectEpoch === novelProjectSessionEpoch
+    && memoryProjectPath === normalizeNovelProjectPath(currentProjectMemoryPath())
+    && memoryProjectId === currentProjectMemoryId();
+  const button = $('backfillProjectMemory');
+  if (button) {
+    button.dataset.busy = 'true';
+    button.disabled = true;
+  }
+  try {
+    const coverage = await refreshProjectMemoryCoverage();
+    if (!memoryProjectMatches()) return null;
+    const missing = coverage?.missingChapters || [];
+    if (!missing.length) {
+      setProjectMemoryStatus('所有已保存章节都已有沉淀记忆，无需补全', 'ok');
+      return { backfilled: [], failed: [], coverageAfter: coverage };
+    }
+    const labels = missing.slice(0, 10).map(item => `第${item.chapter}章`).join('、');
+    const ok = typeof window?.confirm === 'function'
+      ? window.confirm(`检测到 ${missing.length} 章尚未沉淀（${labels}${missing.length > 10 ? ' 等，本次最多补全前 10 章' : ''}）。\n\n将按章节顺序调用当前模型从已有正文中提取结构化事实与角色状态，并写入 .writing-studio/memory/。是否立即开始？`)
+      : true;
+    if (!ok) return null;
+    setProjectMemoryStatus(`正在按顺序补全 ${Math.min(missing.length, 10)} 章历史沉淀，请稍候…`);
+    const { result } = await api('/api/project-memory/backfill', {
+      method: 'POST',
+      body: JSON.stringify({ path: projectPath, projectId, maxChapters: 10 })
+    });
+    if (!memoryProjectMatches()) return result;
+    const done = Array.isArray(result?.backfilled) ? result.backfilled : [];
+    const failed = Array.isArray(result?.failed) ? result.failed : [];
+    if (result?.coverageAfter) renderProjectMemoryCoverage(result.coverageAfter);
+    if (done.length && !failed.length) {
+      setProjectMemoryStatus(`已成功补全 ${done.length} 章沉淀（${done.map(item => `第${item.chapter}章`).join('、')}）`, 'ok');
+    } else if (done.length && failed.length) {
+      setProjectMemoryStatus(`已补全 ${done.length} 章，${failed.length} 章失败（第${failed[0].chapter}章：${failed[0].error}）`, 'error');
+    } else if (failed.length) {
+      setProjectMemoryStatus(`历史沉淀补全失败（第${failed[0].chapter}章：${failed[0].error}）`, 'error');
+    }
+    return result;
+  } catch (error) {
+    if (!memoryProjectMatches()) return null;
+    setProjectMemoryStatus(error.message, 'error');
+    return null;
+  } finally {
+    if (button) delete button.dataset.busy;
+    if (memoryProjectMatches()) updateProjectMemoryActionState();
+  }
 }
 async function clearProjectMemory() {
   const projectPath = currentProjectMemoryPath();
@@ -3656,6 +4165,7 @@ async function readLocalPath(options = {}) {
     applyLocalSuggestedInput(result.suggestedInput || {});
     $('sourceText').value = mountLocalImportContext($('sourceText').value, buildLocalImportBlock(result), 'read');
     renderProjectInfo(result.projectInfo || null);
+    refreshProjectMemoryCoverage();
     resetWebnovelBridge(result.projectInfo || null);
     if (result.kind === 'directory') {
       try {
@@ -3764,6 +4274,9 @@ function resetWebnovelBridge(projectInfo = null) {
   lastWebnovelQueryResult = null;
   lastWebnovelObsidianPageResult = null;
   lastWebnovelObsidianOverviewResult = null;
+  lastWebnovelRelationshipGraphResult = null;
+  activeRelationshipGraphController = null;
+  activeRelationshipGraphFilter = '';
   if (!currentWebnovelProjectInfo) lastAutoBridgeProjectRoot = '';
   if (!$('webnovelBridgeCard') || !$('webnovelPreflightInfo') || !$('webnovelContextInfo')) return;
   const isReady = Boolean(currentWebnovelProjectInfo);
@@ -3828,6 +4341,14 @@ function resetWebnovelBridge(projectInfo = null) {
   if ($('exportWebnovelObsidianPage')) $('exportWebnovelObsidianPage').disabled = !supportsNovelCapability(currentWebnovelProjectInfo, 'obsidian');
   if ($('buildWebnovelObsidianOverview')) $('buildWebnovelObsidianOverview').disabled = !supportsNovelCapability(currentWebnovelProjectInfo, 'obsidian');
   if ($('exportWebnovelObsidianOverview')) $('exportWebnovelObsidianOverview').disabled = !supportsNovelCapability(currentWebnovelProjectInfo, 'obsidian');
+  if ($('loadRelationshipGraph')) $('loadRelationshipGraph').disabled = !supportsNovelCapability(currentWebnovelProjectInfo, 'query');
+  if ($('relGraphChapterInput')) $('relGraphChapterInput').value = isReady ? String(bridgeChapter) : '';
+  if ($('relGraphFilters')) $('relGraphFilters').innerHTML = '';
+  if ($('relGraphMetaBar')) $('relGraphMetaBar').textContent = isReady ? `就绪：点击“生成 / 刷新关系图”查看第 ${bridgeChapter} 章人物网络` : '未加载人物网络';
+  if ($('relGraphCanvas')) $('relGraphCanvas').innerHTML = renderBridgePlaceholder(isReady
+    ? '点击“生成 / 刷新关系图”即可渲染交互式人物关系网络（支持拖拽、缩放、筛选关系类型与点击查看原文证据）。'
+    : '读取小说项目后点击“生成 / 刷新关系图”，即可交互式查看人物关系网络。');
+  if ($('relGraphInspector')) $('relGraphInspector').innerHTML = renderBridgePlaceholder('点击画布中的任意人物节点或关系连线，这里会展示人物档案、关系类型与原文证据。');
 }
 function renderBridgePlaceholder(message = '') {
   return `<div class="bridgePlaceholder">${escapeHtml(message)}</div>`;
@@ -4513,6 +5034,207 @@ async function buildWebnovelObsidianOverviewAction(exportToVault = false) {
   }
 }
 
+function renderRelationshipGraphInspectorDefault(graph = null) {
+  const inspector = $('relGraphInspector');
+  if (!inspector) return;
+  if (!graph || !graph.ok) {
+    inspector.innerHTML = renderBridgePlaceholder(graph?.error || '点击画布中的任意人物节点或关系连线，这里会展示人物档案、关系类型与原文证据。');
+    return;
+  }
+  const topNodes = (graph.nodes || []).slice(0, 6);
+  inspector.innerHTML = `
+    <div class="relInspectorHead">
+      <h4>${escapeHtml(graph.projectName || '当前项目')}</h4>
+      <span class="relInspectorBadge">截断至第 ${escapeHtml(String(graph.chapter || 1))} 章</span>
+    </div>
+    <div class="relInspectorStats">
+      <span>人物 ${escapeHtml(String((graph.nodes || []).length))}</span>
+      <span>·</span>
+      <span>关系 ${escapeHtml(String((graph.edges || []).length))}</span>
+      ${graph.protagonist ? `<span>·</span><span>主角：${escapeHtml(graph.protagonist)}</span>` : ''}
+    </div>
+    <div class="relInspectorSectionTitle">点击人物快速聚焦</div>
+    <div class="relInspectorList">
+      ${topNodes.map(node => `
+        <div class="relInspectorCard">
+          <div class="relInspectorCardHead">
+            <strong>${escapeHtml(node.label)}${node.isProtagonist ? '（主角）' : ''}</strong>
+            <button type="button" class="ghost small" data-graph-focus-node="${escapeHtml(node.id)}">查看</button>
+          </div>
+          <p>首次出现：第 ${escapeHtml(String(node.firstAppearanceChapter || 0))} 章 · 关联 ${escapeHtml(String(node.degree || 0))} 条关系</p>
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderRelationshipGraphNodeInspector(graph, node) {
+  const inspector = $('relGraphInspector');
+  if (!inspector || !node) return;
+  const connected = (graph?.edges || []).filter(edge => edge.source === node.id || edge.target === node.id);
+  const evidences = Array.isArray(node.evidence) ? node.evidence.slice(0, 4) : [];
+  inspector.innerHTML = `
+    <div class="relInspectorHead">
+      <h4>${escapeHtml(node.label)}</h4>
+      <span class="relInspectorBadge">${node.isProtagonist ? '主角' : `首次出现 · 第${escapeHtml(String(node.firstAppearanceChapter || 0))}章`}</span>
+    </div>
+    <div class="relInspectorStats">
+      <span>关系 ${escapeHtml(String(connected.length))} 条</span>
+      <span>·</span>
+      <span>命中 ${escapeHtml(String(node.matchCount || 0))} 处</span>
+      ${(node.mentionChapters || []).length ? `<span>·</span><span>章节：${escapeHtml(node.mentionChapters.map(ch => `第${ch}章`).join('、'))}</span>` : ''}
+    </div>
+    ${node.summary ? `<div class="relInspectorCard"><p>${escapeHtml(node.summary)}</p></div>` : ''}
+    <div class="relInspectorSectionTitle">相关人物关系</div>
+    <div class="relInspectorList">
+      ${connected.length ? connected.map(edge => {
+        const peer = edge.source === node.id ? edge.target : edge.source;
+        const style = relationStyleFor(edge.relation);
+        return `
+          <div class="relInspectorCard">
+            <div class="relInspectorCardHead">
+              <strong>${escapeHtml(peer)}</strong>
+              <span class="relInspectorBadge" style="border-color:${escapeHtml(style.color)};color:${escapeHtml(style.color)};background:${escapeHtml(style.bg)}">${escapeHtml(edge.relation || '关联')}</span>
+            </div>
+            <p>${escapeHtml(truncateBridgeText(edge.evidence || '暂无摘录', 120))}</p>
+          </div>
+        `;
+      }).join('') : '<div class="relInspectorCard"><p>当前筛选条件下暂无关联边。</p></div>'}
+    </div>
+    ${evidences.length ? `
+      <div class="relInspectorSectionTitle">原文 / 设定摘录</div>
+      <div class="relInspectorList">
+        ${evidences.map(ev => `
+          <div class="relInspectorCard">
+            <div class="relInspectorCardHead">
+              <strong>${escapeHtml(ev.title || ev.relativePath || ev.source || '证据')}</strong>
+              ${ev.chapter ? `<small>第${escapeHtml(String(ev.chapter))}章</small>` : ''}
+            </div>
+            <p>${escapeHtml(truncateBridgeText(ev.snippet || '', 140))}</p>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+    <button type="button" class="ghost small" data-graph-query-entity="${escapeHtml(node.label)}">在查询页深度查询「${escapeHtml(node.label)}」</button>
+  `;
+}
+
+function renderRelationshipGraphEdgeInspector(edge) {
+  const inspector = $('relGraphInspector');
+  if (!inspector || !edge) return;
+  const style = relationStyleFor(edge.relation);
+  const sources = Array.isArray(edge.sources) ? edge.sources.slice(0, 5) : [];
+  inspector.innerHTML = `
+    <div class="relInspectorHead">
+      <h4>${escapeHtml(edge.source)} ↔ ${escapeHtml(edge.target)}</h4>
+      <span class="relInspectorBadge" style="border-color:${escapeHtml(style.color)};color:${escapeHtml(style.color)};background:${escapeHtml(style.bg)}">${escapeHtml(edge.relation || '关联')}</span>
+    </div>
+    <div class="relInspectorStats">
+      <span>共现证据 ${escapeHtml(String(sources.length || edge.weight || 1))} 条</span>
+      ${(edge.chapters || []).length ? `<span>·</span><span>涉及章节：${escapeHtml(edge.chapters.map(ch => `第${ch}章`).join('、'))}</span>` : ''}
+    </div>
+    <div class="relInspectorSectionTitle">关系证据摘录</div>
+    <div class="relInspectorList">
+      ${sources.length ? sources.map(src => `
+        <div class="relInspectorCard">
+          <div class="relInspectorCardHead">
+            <strong>${escapeHtml(src.title || src.relativePath || src.source || '证据')}</strong>
+            ${src.chapter ? `<small>第${escapeHtml(String(src.chapter))}章</small>` : ''}
+          </div>
+          <p>${escapeHtml(truncateBridgeText(src.snippet || '', 170))}</p>
+        </div>
+      `).join('') : `<div class="relInspectorCard"><p>${escapeHtml(edge.evidence || '暂无摘录')}</p></div>`}
+    </div>
+  `;
+}
+
+function renderRelationshipGraphFilterPills(graph) {
+  const bar = $('relGraphFilters');
+  if (!bar) return;
+  const types = Array.isArray(graph?.relationTypes) ? graph.relationTypes : [];
+  if (!types.length) {
+    bar.innerHTML = '';
+    return;
+  }
+  const pills = [
+    `<button type="button" class="relFilterPill${!activeRelationshipGraphFilter ? ' active' : ''}" data-rel-filter="">全部 (${escapeHtml(String((graph.edges || []).length))})</button>`,
+    ...types.map(rel => {
+      const style = relationStyleFor(rel);
+      const count = (graph.edges || []).filter(edge => edge.relation === rel).length;
+      const active = activeRelationshipGraphFilter === rel ? ' active' : '';
+      return `<button type="button" class="relFilterPill${active}" data-rel-filter="${escapeHtml(rel)}"><i class="relFilterDot" style="background:${escapeHtml(style.color)}"></i>${escapeHtml(rel)} (${escapeHtml(String(count))})</button>`;
+    })
+  ];
+  bar.innerHTML = pills.join('');
+}
+
+function renderRelationshipGraphCanvasView(graph, selectedNodeId = '') {
+  const canvas = $('relGraphCanvas');
+  const metaBar = $('relGraphMetaBar');
+  if (!canvas) return;
+  renderRelationshipGraphFilterPills(graph);
+  if (!graph || !graph.ok) {
+    activeRelationshipGraphController = null;
+    canvas.innerHTML = renderBridgePlaceholder(graph?.error || '暂无可视化人物关系网络。');
+    if (metaBar) metaBar.textContent = graph?.error || '未加载人物网络';
+    renderRelationshipGraphInspectorDefault(graph);
+    return;
+  }
+  activeRelationshipGraphController = mountRelationshipGraphSvg(canvas, graph, {
+    relationFilter: activeRelationshipGraphFilter,
+    selectedNodeId,
+    onSelectNode: node => renderRelationshipGraphNodeInspector(graph, node),
+    onSelectEdge: edge => renderRelationshipGraphEdgeInspector(edge),
+    onClearSelection: () => renderRelationshipGraphInspectorDefault(graph)
+  });
+  if (metaBar) {
+    const filterLabel = activeRelationshipGraphFilter ? ` · 筛选：${activeRelationshipGraphFilter}` : '';
+    metaBar.textContent = `${graph.projectName || '当前项目'} · 第 ${graph.chapter || 1} 章截断 · 人物 ${graph.nodes.length} · 关系 ${graph.edges.length}${filterLabel} · 拖拽节点 / 滚轮缩放`;
+  }
+  if (selectedNodeId) {
+    const found = (graph.nodes || []).find(node => node.id === selectedNodeId);
+    if (found) renderRelationshipGraphNodeInspector(graph, found);
+    else renderRelationshipGraphInspectorDefault(graph);
+  } else {
+    renderRelationshipGraphInspectorDefault(graph);
+  }
+}
+
+async function loadWebnovelRelationshipGraphAction() {
+  const projectRoot = String(currentWebnovelProjectInfo?.projectRoot || '');
+  const projectId = String(currentWebnovelProjectInfo?.projectId || '').trim().toLowerCase();
+  const graphEpoch = novelProjectSessionEpoch;
+  if (!projectRoot || !projectId || !supportsNovelCapability(currentWebnovelProjectInfo, 'query')) {
+    return setStatus(capabilityUnavailableMessage(currentWebnovelProjectInfo, 'query', '请先读取并识别小说项目。'), 'error');
+  }
+  const btn = $('loadRelationshipGraph');
+  if (btn) btn.disabled = true;
+  if ($('relGraphCanvas')) $('relGraphCanvas').innerHTML = renderBridgePlaceholder('正在构建人物关系网络...');
+  try {
+    const requestedChapter = Number.parseInt($('relGraphChapterInput')?.value || '', 10) || parseBridgeChapter(currentWebnovelProjectInfo.latestChapter || '1');
+    const { result } = await api('/api/webnovel/relationship-graph', {
+      method: 'POST',
+      body: JSON.stringify({ projectRoot, projectId, chapter: requestedChapter })
+    });
+    if (graphEpoch !== novelProjectSessionEpoch
+      || normalizeNovelProjectPath(projectRoot) !== normalizeNovelProjectPath(currentWebnovelProjectInfo?.projectRoot)
+      || projectId !== String(currentWebnovelProjectInfo?.projectId || '').trim().toLowerCase()) return null;
+    lastWebnovelRelationshipGraphResult = result;
+    activeRelationshipGraphFilter = '';
+    if ($('relGraphChapterInput') && result?.chapter) $('relGraphChapterInput').value = String(result.chapter);
+    renderRelationshipGraphCanvasView(result);
+    setStatus(result?.ok ? `已渲染人物关系网络（${result.nodes.length} 位人物，${result.edges.length} 条关系）` : (result?.error || '人物关系网络为空'), result?.ok ? 'ok' : 'warn');
+  } catch (e) {
+    if (graphEpoch !== novelProjectSessionEpoch) return null;
+    if ($('relGraphCanvas')) $('relGraphCanvas').innerHTML = renderBridgePlaceholder(e.message || '人物关系网络加载失败');
+    setStatus(e.message || '人物关系网络加载失败', 'error');
+  } finally {
+    if (btn && graphEpoch === novelProjectSessionEpoch) {
+      btn.disabled = !supportsNovelCapability(currentWebnovelProjectInfo, 'query');
+    }
+  }
+}
+
 function renderProjectInfoBadge(label, value, tone = 'default') {
   const safeLabel = escapeHtml(label);
   const safeValue = escapeHtml(formatBridgeValue(value));
@@ -4571,7 +5293,8 @@ function renderProjectInfo(projectInfo = null) {
     { label: '记忆', value: projectInfo.memoryCount || 0 },
     { label: 'commit', value: projectInfo.commitCount || 0 },
     { label: 'review', value: projectInfo.reviewCount || 0 },
-    { label: 'event', value: projectInfo.eventCount || 0 }
+    { label: 'event', value: projectInfo.eventCount || 0 },
+    projectInfo.pipelineArtifactCount ? { label: '流水线存档', value: projectInfo.pipelineArtifactCount, tone: 'muted' } : null
   ].filter(Boolean);
   $('projectInfoCard').className = 'projectInfoCard projectDashboard';
   if ($('sidebarProjectStatus')) $('sidebarProjectStatus').textContent = `${projectInfo.projectName || '项目'}${projectInfo.latestChapter ? ` / 第 ${projectInfo.latestChapter} 章` : ''}`;
@@ -4728,10 +5451,15 @@ function renderNovelPublicationAssessment(rawAssessment = null) {
     }).join('')}</ol>` : ''}
   </section>`;
   const remainingSuggestions = issues.filter(issue => issue.status !== 'resolved').length;
+  const manualOverrideBadge = assessment.manualOverride?.adopted
+    ? '<span class="novelManualOverrideNote">已人工采纳并放行沉淀</span>'
+    : '';
   const statusDetail = status === 'publish_ready'
     ? `${remainingSuggestions ? `自动检查通过，仍有 ${remainingSuggestions} 项建议。` : '自动检查通过，本次检查未发现未解决问题。'}此结果不代表人工审稿认可，具体意见见下方证据。`
     : (status === 'needs_work'
-      ? '正文已保留且可以保存，但不应标记为可发布成稿。'
+      ? (assessment.manualOverride?.adopted
+        ? '作者已人工确认采纳该稿件并放行沉淀；自动检查仍如实记录未通过项，供回溯对照。'
+        : '正文已保留且可以保存，但不应标记为可发布成稿。')
       : '该章节没有可用的语义复审记录。');
   const usesContextualRhythm = rhythm?.profile === 'connected' && Number.isFinite(rhythm.fragmentedSentenceRatio);
   const rhythmHtml = rhythm ? `
@@ -4748,7 +5476,7 @@ function renderNovelPublicationAssessment(rawAssessment = null) {
       <div class="scoreSectionHead"><h3>问题证据</h3><p>按服务器问题编号排序，可直接对照原稿与返修稿。</p></div>
       <ol class="novelIssueLedger">${issues.map(issue => `
         <li>
-          <div class="novelIssueHead"><strong>${escapeHtml(issue.id || '--')} · ${issue.severity === 'major' ? '主要问题' : '次要问题'}</strong><span data-issue-status="${escapeHtml(issue.status || 'unresolved')}">${escapeHtml(novelIssueStatusLabels[issue.status] || '未解决')}</span></div>
+          <div class="novelIssueHead"><strong>${escapeHtml(issue.id || '--')} · ${issue.severity === 'major' ? '主要问题' : '次要问题'}</strong><span data-issue-status="${escapeHtml(issue.status || 'unresolved')}">${escapeHtml(novelIssueStatusLabels[issue.status] || '未解决')}</span>${(issue.revisedEvidence || issue.evidence) ? `<button type="button" class="ghost small novelIssueLocateBtn" data-locate-evidence="${escapeHtml(issue.revisedEvidence || issue.evidence)}">定位到正文</button>` : ''}</div>
           <dl>
             ${issue.source === 'reader' ? '<div><dt>问题来源</dt><dd>读者盲读</dd></div>' : ''}
             <div><dt>原始证据</dt><dd>${escapeHtml(issue.evidence || '未提供')}</dd></div>
@@ -4771,7 +5499,7 @@ function renderNovelPublicationAssessment(rawAssessment = null) {
     <section class="novelQualityHero">
       <div>
         <p class="scoreKicker">Publication Readiness</p>
-        <h3><span class="novelPublicationBadge" data-publication-status="${status}">${novelPublicationStatusLabels[status]}</span></h3>
+        <h3><span class="novelPublicationBadge" data-publication-status="${status}">${novelPublicationStatusLabels[status]}</span>${manualOverrideBadge}</h3>
         <p>${statusDetail}</p>
       </div>
       ${retryAction}
@@ -5682,6 +6410,7 @@ function prepareNovelSessionRecoveryOwnership() {
 }
 
 $('addModelProfile').onclick = addModelProfile;
+if ($('saveStageModelRoutes')) $('saveStageModelRoutes').onclick = saveStageModelRoutes;
 $('testModelProfile').onclick = testModelProfile;
 $('discoverModels').onclick = discoverModels;
 $('modelSearch').addEventListener('input', event => {
@@ -5710,7 +6439,95 @@ $('run').onclick = () => $('genre')?.value === 'novel'
   : run();
 $('scoreOnly').onclick = scoreOnly;
 $('readLocalPath').onclick = () => readLocalPath({ autoBridge: true, silent: false }).catch(() => {});
+if ($('backfillProjectMemory')) $('backfillProjectMemory').onclick = () => backfillProjectMemory();
 if ($('clearProjectMemory')) $('clearProjectMemory').onclick = () => clearProjectMemory();
+async function exportProjectBookAction(format = 'txt') {
+  const projectPath = currentProjectMemoryPath();
+  const projectId = currentProjectMemoryId();
+  const statusEl = $('bookExportStatus');
+  if (!projectPath || !projectId) {
+    if (statusEl) {
+      statusEl.className = 'statusText error';
+      statusEl.textContent = '请先读取并识别已保存章节的小说项目。';
+    }
+    return null;
+  }
+  const buttons = ['exportBookTxt', 'exportBookMd', 'exportBookEpub'].map(id => $(id)).filter(Boolean);
+  for (const btn of buttons) {
+    btn.dataset.busy = 'true';
+    btn.disabled = true;
+  }
+  if (statusEl) {
+    statusEl.className = 'statusText';
+    statusEl.textContent = `正在打包导出 ${String(format).toUpperCase()}...`;
+  }
+  try {
+    const fromChapter = Number.parseInt($('bookExportFromChapter')?.value || '', 10) || 0;
+    const toChapter = Number.parseInt($('bookExportToChapter')?.value || '', 10) || 0;
+    const author = String($('bookExportAuthor')?.value || '').trim();
+    const saveToProject = Boolean($('bookExportSaveToProject')?.checked);
+    const res = await fetch('/api/project/export-book', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        projectPath,
+        projectId,
+        format,
+        fromChapter,
+        toChapter,
+        author,
+        saveToProject
+      })
+    });
+    if (!res.ok) {
+      let msg = `导出失败（HTTP ${res.status}）`;
+      try {
+        const errData = await res.json();
+        if (errData?.error) msg = errData.error;
+      } catch {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const headerFilename = res.headers.get('X-Export-Filename');
+    const filename = headerFilename ? decodeURIComponent(headerFilename) : `novel-export.${format}`;
+    const chapters = res.headers.get('X-Export-Chapters') || '?';
+    const chars = res.headers.get('X-Export-Chars') || '?';
+    const savedRel = res.headers.get('X-Export-Saved-Path') ? decodeURIComponent(res.headers.get('X-Export-Saved-Path')) : '';
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
+    const savedNote = savedRel ? ` · 已同步保存到 ${savedRel}` : '';
+    const summary = `已导出 ${filename}（${chapters} 章 · 约 ${chars} 字${savedNote}）`;
+    if (statusEl) {
+      statusEl.className = 'statusText ok';
+      statusEl.textContent = summary;
+    }
+    setStatus(summary, 'ok');
+    return { filename, chapters, chars, savedRel };
+  } catch (error) {
+    const msg = error?.message || String(error);
+    if (statusEl) {
+      statusEl.className = 'statusText error';
+      statusEl.textContent = msg;
+    }
+    setStatus(msg, 'error');
+    return null;
+  } finally {
+    for (const btn of buttons) {
+      btn.dataset.busy = '';
+    }
+    updateProjectMemoryActionState();
+  }
+}
+for (const id of ['exportBookTxt', 'exportBookMd', 'exportBookEpub']) {
+  const btn = $(id);
+  if (btn) btn.onclick = () => exportProjectBookAction(btn.dataset.bookExportFormat || 'txt');
+}
 if ($('pickLocalDirectory')) $('pickLocalDirectory').onclick = () => pickLocalPath('directory');
 if ($('pickLocalFile')) $('pickLocalFile').onclick = () => pickLocalPath('file');
 if ($('pickChapterSaveRoot')) $('pickChapterSaveRoot').onclick = pickChapterSaveRoot;
@@ -5728,7 +6545,159 @@ $('appendLocalContent').onclick = () => applyLocalImport('append');
 $('replaceLocalContent').onclick = () => applyLocalImport('replace');
 $('confirmSaveChapter').onclick = () => runExclusiveNovelExecution(() => confirmSaveChapter());
 $('skipSaveChapter').onclick = () => runExclusiveNovelExecution(() => skipSaveChapter());
+function renderChapterVersionsList(data = null) {
+  const listEl = $('chapterVersionsList');
+  const statusEl = $('chapterVersionsStatus');
+  const pruneBtn = $('pruneChapterVersions');
+  if (!listEl) return;
+  if (!data || !Array.isArray(data.chapters) || !data.chapters.length) {
+    listEl.innerHTML = '<p class="statusText">当前项目暂无已保存的章节草稿版本。</p>';
+    if (statusEl) statusEl.textContent = '暂无章节版本记录';
+    if (pruneBtn) pruneBtn.disabled = true;
+    return;
+  }
+  if (statusEl) {
+    statusEl.className = 'statusText ok';
+    statusEl.textContent = `共 ${data.totalChapters} 章 / ${data.totalVersions} 份草稿（其中 ${data.supersededCount} 份旧草稿可归档）`;
+  }
+  if (pruneBtn) {
+    pruneBtn.disabled = !data.supersededCount;
+    pruneBtn.textContent = data.supersededCount ? `归档旧草稿（${data.supersededCount} 份）` : '暂无旧草稿';
+  }
+  listEl.innerHTML = data.chapters.map(group => `
+    <section class="chapterVersionGroup">
+      <div class="chapterVersionGroupHead">
+        <strong>${escapeHtml(group.title || `第${group.chapterNumber}章`)}</strong>
+        <span>${group.versionCount} 个版本${group.supersededCount ? ` · ${group.supersededCount} 份旧稿` : ''}</span>
+      </div>
+      ${group.versions.map(ver => `
+        <div class="chapterVersionItem${ver.isLatest ? ' chapterVersionItem--latest' : ''}">
+          <div class="chapterVersionMeta">
+            <strong title="${escapeHtml(ver.relativePath)}">${ver.isLatest ? '【最新】' : ''}${escapeHtml(ver.fileName)}</strong>
+            <small>${escapeHtml(formatTime(ver.savedAt))} · ${ver.characters} 字${ver.publicationStatus ? ` · ${escapeHtml(novelPublicationStatusLabels[ver.publicationStatus] || ver.publicationStatus)}` : ''}</small>
+          </div>
+          <button type="button" class="ghost small" data-restore-version="${escapeHtml(ver.filePath)}" data-version-latest="${ver.isLatest ? 'true' : 'false'}">${ver.isLatest ? '载入查看' : '回滚为最新'}</button>
+        </div>`).join('')}
+    </section>`).join('');
+}
+async function loadProjectChapterVersions() {
+  const projectPath = currentNovelProjectIdentity();
+  const projectId = currentNovelProjectId();
+  const statusEl = $('chapterVersionsStatus');
+  if (!projectPath || !projectId) {
+    if (statusEl) {
+      statusEl.className = 'statusText error';
+      statusEl.textContent = '请先读取本地小说项目后再查看版本';
+    }
+    return null;
+  }
+  const versionEpoch = novelProjectSessionEpoch;
+  if (statusEl) {
+    statusEl.className = 'statusText';
+    statusEl.textContent = '正在扫描章节版本...';
+  }
+  try {
+    const data = await api('/api/chapters/versions', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectPath,
+        projectId,
+        saveRootDir: $('chapterSaveRoot')?.value || projectPath
+      })
+    });
+    if (versionEpoch !== novelProjectSessionEpoch) return null;
+    renderChapterVersionsList(data);
+    return data;
+  } catch (error) {
+    if (versionEpoch !== novelProjectSessionEpoch) return null;
+    if (statusEl) {
+      statusEl.className = 'statusText error';
+      statusEl.textContent = error.message;
+    }
+    return null;
+  }
+}
+async function restoreChapterVersionAction(filePath = '', isLatest = false) {
+  const projectPath = currentNovelProjectIdentity();
+  const projectId = currentNovelProjectId();
+  if (!projectPath || !projectId || !filePath) return null;
+  if (!isLatest && typeof window?.confirm === 'function') {
+    if (!window.confirm('确认将该历史版本恢复为本章最新版？\n原最新稿仍会保留为历史快照，不会丢失。')) return null;
+  }
+  const versionEpoch = novelProjectSessionEpoch;
+  try {
+    const { result } = await api('/api/chapters/versions/restore', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectPath,
+        projectId,
+        saveRootDir: $('chapterSaveRoot')?.value || projectPath,
+        filePath
+      })
+    });
+    if (versionEpoch !== novelProjectSessionEpoch) return null;
+    if ($('output') && result?.content != null) $('output').value = result.content;
+    setStatus(isLatest ? '已将当前最新版章节载入输出区' : '已将该历史版本恢复为最新草稿并载入输出区', 'ok');
+    if (!isLatest) await loadProjectChapterVersions();
+    return result;
+  } catch (error) {
+    setStatus(error.message, 'error');
+    return null;
+  }
+}
+async function pruneChapterVersionsAction() {
+  const projectPath = currentNovelProjectIdentity();
+  const projectId = currentNovelProjectId();
+  if (!projectPath || !projectId) return null;
+  if (typeof window?.confirm === 'function'
+    && !window.confirm('确认将每章被覆盖的旧草稿移动到项目内的「归档/旧草稿/」目录？\n每章最新版正文不会被移动或删除。')) {
+    return null;
+  }
+  const versionEpoch = novelProjectSessionEpoch;
+  const statusEl = $('chapterVersionsStatus');
+  if (statusEl) {
+    statusEl.className = 'statusText';
+    statusEl.textContent = '正在归档旧草稿...';
+  }
+  try {
+    const { result } = await api('/api/chapters/versions/prune', {
+      method: 'POST',
+      body: JSON.stringify({
+        projectPath,
+        projectId,
+        saveRootDir: $('chapterSaveRoot')?.value || projectPath
+      })
+    });
+    if (versionEpoch !== novelProjectSessionEpoch) return null;
+    if (result?.listingAfter) renderChapterVersionsList(result.listingAfter);
+    const archived = Number(result?.archivedCount || 0);
+    if (statusEl) {
+      statusEl.className = 'statusText ok';
+      statusEl.textContent = archived ? `已将 ${archived} 份旧草稿归档到「归档/旧草稿/」` : '当前没有需要归档的旧草稿';
+    }
+    setStatus(archived ? `已安全归档 ${archived} 份旧草稿` : '暂无旧草稿需要归档', 'ok');
+    return result;
+  } catch (error) {
+    if (versionEpoch !== novelProjectSessionEpoch) return null;
+    if (statusEl) {
+      statusEl.className = 'statusText error';
+      statusEl.textContent = error.message;
+    }
+    return null;
+  }
+}
 $('runChapterOptimization').onclick = () => runExclusiveNovelExecution(() => runExistingChapterOptimization());
+if ($('refreshChapterVersions')) $('refreshChapterVersions').onclick = () => loadProjectChapterVersions();
+if ($('pruneChapterVersions')) $('pruneChapterVersions').onclick = () => pruneChapterVersionsAction();
+if ($('chapterVersionsDock')) $('chapterVersionsDock').addEventListener('toggle', () => {
+  if ($('chapterVersionsDock').open && currentNovelProjectIdentity() && currentNovelProjectId()) {
+    loadProjectChapterVersions();
+  }
+});
+if ($('chapterVersionsList')) $('chapterVersionsList').addEventListener('click', event => {
+  const btn = event.target.closest('[data-restore-version]');
+  if (btn) restoreChapterVersionAction(btn.dataset.restoreVersion || '', btn.dataset.versionLatest === 'true');
+});
 $('loadWebnovelBridge').onclick = loadWebnovelBridge;
 $('runWebnovelQuery').onclick = runWebnovelQueryAction;
 $('runWebnovelReview').onclick = runWebnovelReviewAction;
@@ -5736,6 +6705,33 @@ if ($('buildWebnovelObsidianPage')) $('buildWebnovelObsidianPage').onclick = () 
 if ($('exportWebnovelObsidianPage')) $('exportWebnovelObsidianPage').onclick = () => buildWebnovelObsidianPageAction(true);
 if ($('buildWebnovelObsidianOverview')) $('buildWebnovelObsidianOverview').onclick = () => buildWebnovelObsidianOverviewAction(false);
 if ($('exportWebnovelObsidianOverview')) $('exportWebnovelObsidianOverview').onclick = () => buildWebnovelObsidianOverviewAction(true);
+if ($('loadRelationshipGraph')) $('loadRelationshipGraph').onclick = () => loadWebnovelRelationshipGraphAction();
+if ($('relGraphZoomIn')) $('relGraphZoomIn').onclick = () => activeRelationshipGraphController?.zoomBy(1.18);
+if ($('relGraphZoomOut')) $('relGraphZoomOut').onclick = () => activeRelationshipGraphController?.zoomBy(0.84);
+if ($('relGraphResetView')) $('relGraphResetView').onclick = () => activeRelationshipGraphController?.resetView();
+if ($('relGraphFilters')) $('relGraphFilters').addEventListener('click', event => {
+  const pill = event.target.closest('[data-rel-filter]');
+  if (!pill || !lastWebnovelRelationshipGraphResult) return;
+  activeRelationshipGraphFilter = pill.dataset.relFilter || '';
+  renderRelationshipGraphCanvasView(lastWebnovelRelationshipGraphResult);
+});
+if ($('relGraphInspector')) $('relGraphInspector').addEventListener('click', event => {
+  const focusBtn = event.target.closest('[data-graph-focus-node]');
+  if (focusBtn && lastWebnovelRelationshipGraphResult) {
+    const id = focusBtn.dataset.graphFocusNode || '';
+    activeRelationshipGraphController?.selectNode(id);
+    const found = (lastWebnovelRelationshipGraphResult.nodes || []).find(node => node.id === id);
+    if (found) renderRelationshipGraphNodeInspector(lastWebnovelRelationshipGraphResult, found);
+    return;
+  }
+  const queryBtn = event.target.closest('[data-graph-query-entity]');
+  if (queryBtn) {
+    const entity = queryBtn.dataset.graphQueryEntity || '';
+    if ($('webnovelQueryInput')) $('webnovelQueryInput').value = `${entity} 关系`;
+    setGraphTab('query');
+    runWebnovelQueryAction();
+  }
+});
 const pathPickerUi = createPathPickerController({ $, api });
 pathPickerUi.bindControls();
 const obsidianUi = createObsidianUiController({
@@ -5789,6 +6785,29 @@ document.querySelectorAll('[data-novel-run-mode]').forEach(button => {
 });
 if ($('realNovelPipelinePrimaryAction')) $('realNovelPipelinePrimaryAction').onclick = executeSelectedNovelEngine;
 if ($('realNovelPipelineStopAction')) $('realNovelPipelineStopAction').onclick = stopSelectedNovelExecution;
+if ($('toggleRevisionManualEdit')) $('toggleRevisionManualEdit').onclick = () => {
+  const wrap = $('realNovelPipelineRevisionEditorWrap');
+  if (wrap && !wrap.hidden) closeRevisionManualEditor();
+  else openRevisionManualEditor();
+};
+if ($('realNovelPipelineRevisionEditor')) $('realNovelPipelineRevisionEditor').addEventListener('input', updateRevisionEditorCharCount);
+if ($('saveRevisionEditAndReverify')) $('saveRevisionEditAndReverify').onclick = () => runExclusiveNovelExecution(() => saveManualRevisionEdit({ reverify: true }));
+if ($('saveRevisionEditOnly')) $('saveRevisionEditOnly').onclick = () => runExclusiveNovelExecution(() => saveManualRevisionEdit({ reverify: false }));
+if ($('adoptRevisionAndSettle')) $('adoptRevisionAndSettle').onclick = () => runExclusiveNovelExecution(() => adoptCurrentRevisionAndSettle({ useEditor: false }));
+if ($('adoptEditedRevisionAndSettle')) $('adoptEditedRevisionAndSettle').onclick = () => runExclusiveNovelExecution(() => adoptCurrentRevisionAndSettle({ useEditor: true }));
+if ($('cancelRevisionManualEdit')) $('cancelRevisionManualEdit').onclick = closeRevisionManualEditor;
+if ($('toggleRevisionDiff')) $('toggleRevisionDiff').onclick = () => {
+  const wrap = $('realNovelRevisionDiffWrap');
+  if (wrap && !wrap.hidden) closeRevisionDiffPanel();
+  else openRevisionDiffPanel();
+};
+if ($('diffBaselineDraft')) $('diffBaselineDraft').onclick = () => { activeRevisionDiffBaseline = 'draft'; renderRevisionDiffPanel(); };
+if ($('diffBaselinePrevious')) $('diffBaselinePrevious').onclick = () => { activeRevisionDiffBaseline = 'previous'; renderRevisionDiffPanel(); };
+if ($('revisionDiffOnlyChanges')) $('revisionDiffOnlyChanges').addEventListener('change', () => renderRevisionDiffPanel());
+if ($('scoreBox')) $('scoreBox').addEventListener('click', event => {
+  const btn = event.target.closest('[data-locate-evidence]');
+  if (btn) locateRevisionEvidenceInUi(btn.dataset.locateEvidence || '');
+});
 $('genre').onchange = autoSelectForGenre;
 initCustomSelects();
 applyNovelAuthorPreferences();

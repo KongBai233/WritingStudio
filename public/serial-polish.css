@@ -620,6 +620,258 @@ body[data-workspace="serial"] .realNovelPipelineArtifact pre{
   overflow-wrap:anywhere;
 }
 
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionControls{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-start;
+  gap:8px;
+  padding-top:4px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelAdoptBtn{
+  border-color:rgba(64,255,178,.42);
+  background:rgba(64,255,178,.09);
+  color:#d9fff0;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelAdoptBtn:hover:not(:disabled){
+  border-color:rgba(64,255,178,.68);
+  background:rgba(64,255,178,.16);
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionEditorWrap{
+  display:grid;
+  gap:8px;
+  padding:10px;
+  border:1px solid rgba(0,245,255,.22);
+  border-radius:10px;
+  background:rgba(2,11,24,.72);
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionEditorHead{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionEditorHead span{
+  color:#9efbff;
+  font-family:var(--mono);
+  font-size:11px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionEditorHead small{
+  color:#8fb0c4;
+  font-size:11px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionEditor{
+  width:100%;
+  min-height:260px;
+  max-height:520px;
+  resize:vertical;
+  padding:10px 12px;
+  border:1px solid rgba(155,233,255,.2);
+  border-radius:8px;
+  background:rgba(1,8,18,.86);
+  color:#e7f7ff;
+  font-family:var(--font);
+  font-size:13px;
+  line-height:1.75;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionEditorActions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-start;
+  gap:8px;
+}
+
+.novelManualOverrideNote{
+  display:inline-flex;
+  align-items:center;
+  margin-left:8px;
+  padding:3px 9px;
+  border:1px solid rgba(64,255,178,.38);
+  border-radius:999px;
+  background:rgba(64,255,178,.11);
+  color:#d9fff0;
+  font-size:11px;
+  font-weight:600;
+  vertical-align:middle;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionDiffWrap{
+  display:grid;
+  gap:8px;
+  padding:10px;
+  border:1px solid rgba(155,233,255,.2);
+  border-radius:10px;
+  background:rgba(2,11,24,.76);
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionDiffHead{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionDiffModes{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionDiffModes button.active{
+  border-color:rgba(0,245,255,.55);
+  background:rgba(0,245,255,.14);
+  color:#ebffff;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelDiffFilter{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  color:#9fc0d4;
+  font-size:11px;
+  cursor:pointer;
+}
+
+body[data-workspace="serial"] .realNovelPipelineArtifact .realNovelRevisionDiffBody{
+  display:grid;
+  gap:6px;
+  max-height:340px;
+  overflow:auto;
+  padding-right:4px;
+}
+
+.revisionDiffRow{
+  padding:7px 10px;
+  border-radius:7px;
+  border-left:3px solid transparent;
+  font-size:12px;
+  line-height:1.68;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+
+.revisionDiffRow--equal{
+  background:rgba(255,255,255,.02);
+  color:#8da6b8;
+  border-left-color:rgba(155,233,255,.15);
+}
+
+.revisionDiffRow--removed{
+  background:rgba(255,92,138,.11);
+  color:#ffd7e2;
+  border-left-color:rgba(255,92,138,.7);
+  text-decoration:line-through;
+  text-decoration-color:rgba(255,130,165,.45);
+}
+
+.revisionDiffRow--added{
+  background:rgba(64,255,178,.1);
+  color:#dcfff0;
+  border-left-color:rgba(64,255,178,.72);
+}
+
+.revisionDiffRow--located{
+  outline:2px solid rgba(0,245,255,.8);
+  box-shadow:0 0 14px rgba(0,245,255,.28);
+}
+
+.novelIssueLocateBtn{
+  margin-left:auto;
+  padding:3px 8px!important;
+  min-height:24px!important;
+  font-size:11px!important;
+}
+
+.chapterVersionsBody{
+  display:grid;
+  gap:10px;
+  padding:12px;
+}
+
+.chapterVersionsActions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+}
+
+.chapterVersionsList{
+  display:grid;
+  gap:8px;
+  max-height:320px;
+  overflow:auto;
+}
+
+.chapterVersionGroup{
+  display:grid;
+  gap:6px;
+  padding:9px 10px;
+  border:1px solid rgba(155,233,255,.14);
+  border-radius:10px;
+  background:rgba(1,10,23,.42);
+}
+
+.chapterVersionGroupHead{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:12px;
+  color:#efffff;
+}
+
+.chapterVersionGroupHead span{
+  color:#8fb0c4;
+  font-size:11px;
+}
+
+.chapterVersionItem{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:8px;
+  align-items:center;
+  padding:6px 8px;
+  border-radius:7px;
+  background:rgba(255,255,255,.025);
+  font-size:11px;
+}
+
+.chapterVersionItem--latest{
+  border:1px solid rgba(64,255,178,.28);
+  background:rgba(64,255,178,.06);
+}
+
+.chapterVersionMeta{
+  display:grid;
+  gap:2px;
+  min-width:0;
+}
+
+.chapterVersionMeta strong{
+  color:#def8ff;
+  font-family:var(--mono);
+  font-size:11px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.chapterVersionMeta small{
+  color:#8aa8bb;
+  font-size:10.5px;
+}
+
 body[data-workspace="serial"] .novelWorkflowLegacyDisclosure{
   border:1px solid rgba(155,233,255,.1);
   border-radius:14px;
